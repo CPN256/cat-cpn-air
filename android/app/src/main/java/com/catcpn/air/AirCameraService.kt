@@ -223,7 +223,13 @@ class AirCameraService : Service() {
         val indexTip = hand[8]
         val thumbTip = hand[4]
         val pinchDistance = hypot(indexTip.x() - thumbTip.x(), indexTip.y() - thumbTip.y())
-        val pinching = pinchDistance < PINCH_THRESHOLD
+        val sensitivity = gestureSensitivity.coerceIn(0, 2)
+        val pinchThreshold = when (sensitivity) {
+            0 -> PINCH_THRESHOLD_LOW
+            2 -> PINCH_THRESHOLD_HIGH
+            else -> PINCH_THRESHOLD
+        }
+        val pinching = pinchDistance < pinchThreshold
 
         // Two raised fingers enable a deliberate vertical air-swipe.
         val indexExtended = hand[8].y() < hand[6].y()
@@ -247,11 +253,16 @@ class AirCameraService : Service() {
             else -> ""
         }
         val navNow = SystemClock.elapsedRealtime()
+        val navigationHoldMs = when (sensitivity) {
+            0 -> NAVIGATION_HOLD_MS_LOW
+            2 -> NAVIGATION_HOLD_MS_HIGH
+            else -> NAVIGATION_HOLD_MS
+        }
         if (gestureNavigationEnabled && requestedNavigation.isNotEmpty() && !twoFingerPose) {
             if (navigationPose != requestedNavigation) {
                 navigationPose = requestedNavigation
                 navigationPoseSince = navNow
-            } else if (navNow - navigationPoseSince >= NAVIGATION_HOLD_MS &&
+            } else if (navNow - navigationPoseSince >= navigationHoldMs &&
                 navNow - lastNavigationAt >= NAVIGATION_COOLDOWN_MS) {
                 val dispatched = CatAccessibilityService.execute(requestedNavigation)
                 if (dispatched) {
@@ -352,16 +363,21 @@ class AirCameraService : Service() {
         @Volatile var gestureClickEnabled = false
         @Volatile var gestureScrollEnabled = false
         @Volatile var gestureNavigationEnabled = false
+        @Volatile var gestureSensitivity = 1
         private const val TAG = "CatCpnAir"
         private const val CHANNEL_ID = "cat_cpn_air_active"
         private const val NOTIFICATION_ID = 7301
         private const val ACTION_STOP = "com.catcpn.air.STOP"
         private const val FRAME_INTERVAL_MS = 100L
+        private const val PINCH_THRESHOLD_LOW = 0.045f
         private const val PINCH_THRESHOLD = 0.055f
+        private const val PINCH_THRESHOLD_HIGH = 0.07f
         private const val GESTURE_CLICK_COOLDOWN_MS = 1200L
         private const val AIR_SCROLL_DELTA = 0.12f
         private const val AIR_SCROLL_COOLDOWN_MS = 700L
+        private const val NAVIGATION_HOLD_MS_LOW = 1200L
         private const val NAVIGATION_HOLD_MS = 900L
+        private const val NAVIGATION_HOLD_MS_HIGH = 650L
         private const val NAVIGATION_COOLDOWN_MS = 1800L
     }
 }
