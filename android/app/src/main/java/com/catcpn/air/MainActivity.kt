@@ -29,6 +29,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var gestureClickButton: Button
     private lateinit var gestureScrollButton: Button
     private lateinit var gestureNavigationButton: Button
+    private lateinit var sensitivityButton: Button
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -36,6 +37,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        AirCameraService.gestureSensitivity = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(PREF_SENSITIVITY, 1).coerceIn(0, 2)
         buildScreen()
         appendMessage("CAT", "Hello. I'm CAT, your CAT CPN AIR assistant. You can type or tap the microphone to talk.")
     }
@@ -148,6 +150,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         refreshGestureNavigationButton()
+        sensitivityButton = Button(this).apply {
+            setOnClickListener {
+                AirCameraService.gestureSensitivity = (AirCameraService.gestureSensitivity + 1) % 3
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .putInt(PREF_SENSITIVITY, AirCameraService.gestureSensitivity).apply()
+                refreshSensitivityButton()
+                val label = when (AirCameraService.gestureSensitivity) {
+                    0 -> "Low sensitivity: gestures need more deliberate movement."
+                    1 -> "Normal sensitivity selected."
+                    else -> "High sensitivity: gestures respond more easily. Accidental triggers may be more likely."
+                }
+                respond(label)
+            }
+        }
+        refreshSensitivityButton()
         val assistantTitle = TextView(this).apply {
             text = "CAT — VOICE ASSISTANT"
             textSize = 18f
@@ -196,7 +213,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(gestureScrollButton); layout.addView(gestureNavigationButton); layout.addView(assistantTitle)
+        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(gestureScrollButton); layout.addView(gestureNavigationButton); layout.addView(sensitivityButton); layout.addView(assistantTitle)
         layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
@@ -217,6 +234,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun refreshGestureNavigationButton() {
         if (::gestureNavigationButton.isInitialized) {
             gestureNavigationButton.text = if (AirCameraService.gestureNavigationEnabled) "AIR NAVIGATION: ON (TAP TO TURN OFF)" else "AIR NAVIGATION: OFF (TAP TO ENABLE)"
+        }
+    }
+
+    private fun refreshSensitivityButton() {
+        if (::sensitivityButton.isInitialized) {
+            val label = when (AirCameraService.gestureSensitivity) {
+                0 -> "GESTURE SENSITIVITY: LOW"
+                1 -> "GESTURE SENSITIVITY: NORMAL"
+                else -> "GESTURE SENSITIVITY: HIGH"
+            }
+            sensitivityButton.text = "$label (TAP TO CHANGE)"
         }
     }
 
@@ -319,6 +347,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         refreshGestureClickButton()
         refreshGestureScrollButton()
         refreshGestureNavigationButton()
+        refreshSensitivityButton()
     }
 
     private fun requestRequiredPermissions() {
@@ -382,5 +411,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_OVERLAY = 402
         private const val REQUEST_AUDIO = 403
         private const val REQUEST_CAT_AUDIO = 404
+        private const val PREFS_NAME = "cat_cpn_air_settings"
+        private const val PREF_SENSITIVITY = "gesture_sensitivity"
     }
 }
