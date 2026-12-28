@@ -28,6 +28,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var input: EditText
     private lateinit var gestureClickButton: Button
     private lateinit var gestureScrollButton: Button
+    private lateinit var gestureNavigationButton: Button
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -75,8 +76,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 AirCameraService.gestureClickEnabled = false
                 AirCameraService.gestureScrollEnabled = false
+                AirCameraService.gestureNavigationEnabled = false
                 refreshGestureClickButton()
                 refreshGestureScrollButton()
+                refreshGestureNavigationButton()
                 stopService(Intent(this@MainActivity, AirCameraService::class.java))
                 status.text = "AIR status: stopped"
                 respond("Air control stopped. Gesture clicks are off.")
@@ -129,6 +132,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         refreshGestureScrollButton()
+        gestureNavigationButton = Button(this).apply {
+            setOnClickListener {
+                if (AirCameraService.gestureNavigationEnabled) {
+                    AirCameraService.gestureNavigationEnabled = false
+                    respond("Air navigation is OFF.")
+                } else if (!CatAccessibilityService.isEnabled()) {
+                    respond("First enable CAT screen control in Android Accessibility settings. Air navigation remains OFF.")
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else {
+                    AirCameraService.gestureNavigationEnabled = true
+                    respond("Air navigation is ON. Hold an open palm for Home, a closed fist for Back, or three raised fingers with the little finger folded for Recent Apps.")
+                }
+                refreshGestureNavigationButton()
+            }
+        }
+        refreshGestureNavigationButton()
         val assistantTitle = TextView(this).apply {
             text = "CAT — VOICE ASSISTANT"
             textSize = 18f
@@ -177,7 +196,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(gestureScrollButton); layout.addView(assistantTitle)
+        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(gestureScrollButton); layout.addView(gestureNavigationButton); layout.addView(assistantTitle)
         layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
@@ -192,6 +211,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun refreshGestureScrollButton() {
         if (::gestureScrollButton.isInitialized) {
             gestureScrollButton.text = if (AirCameraService.gestureScrollEnabled) "AIR SCROLL: ON (TAP TO TURN OFF)" else "AIR SCROLL: OFF (TAP TO ENABLE)"
+        }
+    }
+
+    private fun refreshGestureNavigationButton() {
+        if (::gestureNavigationButton.isInitialized) {
+            gestureNavigationButton.text = if (AirCameraService.gestureNavigationEnabled) "AIR NAVIGATION: ON (TAP TO TURN OFF)" else "AIR NAVIGATION: OFF (TAP TO ENABLE)"
         }
     }
 
@@ -293,6 +318,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::status.isInitialized && AirCameraService.isRunning) status.text = "AIR status: tracking active"
         refreshGestureClickButton()
         refreshGestureScrollButton()
+        refreshGestureNavigationButton()
     }
 
     private fun requestRequiredPermissions() {
