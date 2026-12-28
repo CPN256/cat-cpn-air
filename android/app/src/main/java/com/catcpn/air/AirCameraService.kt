@@ -47,6 +47,9 @@ class AirCameraService : Service() {
     private var lastGestureClickAt = 0L
     private var lastCursorX = 0f
     private var lastCursorY = 0f
+    private var previousIndexY = -1f
+    private var previousIndexX = -1f
+    private var lastAirScrollAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -207,6 +210,8 @@ class AirCameraService : Service() {
         if (landmarks.isEmpty() || landmarks[0].size <= 8) {
             cursorOverlay?.post { cursorOverlay?.visibility = android.view.View.INVISIBLE }
             wasPinching = false
+            previousIndexY = -1f
+            previousIndexX = -1f
             return
         }
         val hand = landmarks[0]
@@ -214,6 +219,32 @@ class AirCameraService : Service() {
         val thumbTip = hand[4]
         val pinchDistance = hypot(indexTip.x() - thumbTip.x(), indexTip.y() - thumbTip.y())
         val pinching = pinchDistance < PINCH_THRESHOLD
+
+        // Two raised fingers enable a deliberate vertical air-swipe.
+        val indexExtended = hand[8].y() < hand[6].y()
+        val middleExtended = hand[12].y() < hand[10].y()
+        val ringFolded = hand[16].y() > hand[14].y()
+        val pinkyFolded = hand[20].y() > hand[18].y()
+        val twoFingerPose = indexExtended && middleExtended && ringFolded && pinkyFolded && !pinching
+        val currentIndexX = indexTip.x()
+        val currentIndexY = indexTip.y()
+        if (gestureScrollEnabled && twoFingerPose && previousIndexY >= 0f) {
+            val deltaY = currentIndexY - previousIndexY
+            val now = SystemClock.elapsedRealtime()
+            if (kotlin.math.abs(deltaY) >= AIR_SCROLL_DELTA && now - lastAirScrollAt >= AIR_SCROLL_COOLDOWN_MS) {
+                val startY = (currentIndexY - deltaY).coerceIn(0f, 1f)
+                val dispatched = CatAccessibilityService.swipeAtNormalized(
+                    previousIndexX.coerceIn(0f, 1f), startY,
+                    currentIndexX.coerceIn(0f, 1f), currentIndexY.coerceIn(0f, 1f)
+                )
+                if (dispatched) {
+                    lastAirScrollAt = now
+                    Log.i(TAG, "Two-finger air scroll dispatched")
+                }
+            }
+        }
+        previousIndexX = currentIndexX
+        previousIndexY = currentIndexY
         val smooth = 0.35f
         lastCursorX = if (lastCursorX == 0f) indexTip.x() else lastCursorX * (1f - smooth) + indexTip.x() * smooth
         lastCursorY = if (lastCursorY == 0f) indexTip.y() else lastCursorY * (1f - smooth) + indexTip.y() * smooth
@@ -283,6 +314,7 @@ class AirCameraService : Service() {
         @Volatile var isRunning = false
             private set
         @Volatile var gestureClickEnabled = false
+        @Volatile var gestureScrollEnabled = false
         private const val TAG = "CatCpnAir"
         private const val CHANNEL_ID = "cat_cpn_air_active"
         private const val NOTIFICATION_ID = 7301
@@ -290,5 +322,7 @@ class AirCameraService : Service() {
         private const val FRAME_INTERVAL_MS = 100L
         private const val PINCH_THRESHOLD = 0.055f
         private const val GESTURE_CLICK_COOLDOWN_MS = 1200L
+        private const val AIR_SCROLL_DELTA = 0.12f
+        private const val AIR_SCROLL_COOLDOWN_MS = 700L
     }
 }
