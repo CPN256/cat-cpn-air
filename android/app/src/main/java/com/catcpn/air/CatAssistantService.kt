@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.view.KeyEvent
 import android.content.Intent
@@ -35,6 +37,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var restarting = false
+    private var flashlightOn = false
 
     override fun onCreate() {
         super.onCreate()
@@ -192,6 +195,13 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             command.startsWith("whatsapp ") || command.startsWith("send whatsapp ") || command.startsWith("message ") ->
                 prepareWhatsAppMessage(command.removePrefix("send ").removePrefix("whatsapp ").removePrefix("message ").trim())
             command.startsWith("call ") || command.startsWith("dial ") -> prepareCall(command.substringAfter(' ').trim())
+            command.contains("turn on flashlight") || command.contains("flashlight on") || command == "torch on" -> {
+                setFlashlight(true)
+            }
+            command.contains("turn off flashlight") || command.contains("flashlight off") || command == "torch off" -> {
+                setFlashlight(false)
+            }
+            command == "toggle flashlight" || command == "toggle torch" -> setFlashlight(!flashlightOn)
             command.contains("play music") || command == "play" || command.contains("resume music") -> {
                 sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Resuming media playback.")
             }
@@ -214,8 +224,29 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 speak("Android does not allow CAT to power off your phone directly. Please use the phone's side power button.")
             command.contains("hello") || command.contains("how are you") -> speak("Hello. CAT is ready.")
             command.contains("help") || command.contains("what can you do") ->
-                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, adjust media volume, play or pause media, skip tracks, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
+                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, control the flashlight, adjust media volume, play or pause media, skip tracks, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
             else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
+        }
+    }
+
+    private fun setFlashlight(enabled: Boolean) {
+        try {
+            val manager = getSystemService(CAMERA_SERVICE) as CameraManager
+            val cameraId = manager.cameraIdList.firstOrNull { id ->
+                manager.getCameraCharacteristics(id)
+                    .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (cameraId == null) {
+                speak("I couldn't find a camera flash on this phone.")
+                return
+            }
+            manager.setTorchMode(cameraId, enabled)
+            flashlightOn = enabled
+            speak(if (enabled) "Flashlight switched on." else "Flashlight switched off.")
+        } catch (_: SecurityException) {
+            speak("CAT needs camera permission to control the flashlight. Open CAT CPN AIR and grant camera permission.")
+        } catch (_: Exception) {
+            speak("I couldn't change the flashlight. The camera may be in use.")
         }
     }
 
@@ -332,6 +363,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         isRunning = false
         mainHandler.removeCallbacksAndMessages(null)
+        if (flashlightOn) setFlashlight(false)
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
         recognizer = null
         tts?.stop()
