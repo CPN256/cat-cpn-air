@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -29,7 +31,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "NATIVE AIR CONTROL PROTOTYPE"
+            text = "NATIVE HAND-TRACKING PROTOTYPE"
             textSize = 13f
             setTextColor(0xFFB8D8C8.toInt())
             gravity = Gravity.CENTER
@@ -54,7 +56,7 @@ class MainActivity : Activity() {
             }
         }
         val note = TextView(this).apply {
-            text = "When active, the front camera runs with a persistent Stop notification. This prototype establishes the visible foreground-camera foundation. Hand tracking and cross-app gesture actions are the next milestones."
+            text = "AIR uses the front camera to track one hand. A floating cursor follows your index finger; pinch gives a visual selection pulse. Enable Display over other apps when Android asks. This milestone does not yet tap or launch other apps."
             textSize = 13f
             setTextColor(0xFFB8D8C8.toInt())
             gravity = Gravity.CENTER
@@ -65,23 +67,42 @@ class MainActivity : Activity() {
         setContentView(layout)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::status.isInitialized && AirCameraService.isRunning) status.text = "Status: AIR tracking active"
+    }
+
     private fun requestRequiredPermissions() {
         val needed = mutableListOf(Manifest.permission.CAMERA)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
         val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) {
-            requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
-        } else {
-            startAirService()
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
+        else requestOverlayPermission()
+    }
+
+    private fun requestOverlayPermission() {
+        if (!Settings.canDrawOverlays(this)) {
+            status.text = "Enable CAT CPN AIR in Display over other apps, then return here."
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(intent, REQUEST_OVERLAY)
+        } else startAirService()
+    }
+
+    @Deprecated("Android activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_OVERLAY) {
+            if (Settings.canDrawOverlays(this)) startAirService()
+            else status.text = "Overlay permission is needed for the floating cursor."
         }
     }
 
     private fun startAirService() {
         val intent = Intent(this, AirCameraService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        status.text = "Status: starting — check the persistent notification"
+        status.text = "Status: starting hand tracking — check notification"
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -90,10 +111,13 @@ class MainActivity : Activity() {
             val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
             val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            if (cameraGranted && notificationsGranted) startAirService()
-            else status.text = "Allow camera and notifications to keep the visible AIR Control service running."
+            if (cameraGranted && notificationsGranted) requestOverlayPermission()
+            else status.text = "Allow camera and notifications to start AIR Control."
         }
     }
 
-    companion object { private const val REQUEST_PERMISSIONS = 401 }
+    companion object {
+        private const val REQUEST_PERMISSIONS = 401
+        private const val REQUEST_OVERLAY = 402
+    }
 }
