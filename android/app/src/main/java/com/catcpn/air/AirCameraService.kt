@@ -51,6 +51,25 @@ class AirCameraService : Service() {
         super.onCreate()
         createNotificationChannel()
         isRunning = true
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+        } else startForeground(NOTIFICATION_ID, notification)
+        showCursorOverlay()
+        initializeHandLandmarker()
+        openFrontCamera()
+        return START_NOT_STICKY
+    }
+
+
+    private fun initializeHandLandmarker() {
         try {
             val options = HandLandmarker.HandLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
@@ -65,20 +84,6 @@ class AirCameraService : Service() {
             Log.e(TAG, "Hand model could not be loaded", e)
             stopSelf()
         }
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
-        } else startForeground(NOTIFICATION_ID, notification)
-        showCursorOverlay()
-        openFrontCamera()
-        return START_NOT_STICKY
     }
 
     private fun showCursorOverlay() {
