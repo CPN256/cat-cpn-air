@@ -142,7 +142,6 @@ class AirCameraService : Service() {
                     val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                         addTarget(reader.surface)
                         set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                        set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(10, 15))
                     }.build()
                     configured.setRepeatingRequest(request, null, cameraHandler)
                     Log.i(TAG, "Hand tracking camera stream active")
