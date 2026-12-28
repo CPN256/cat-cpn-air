@@ -1,6 +1,10 @@
 package com.catcpn.air
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.Bundle
@@ -40,6 +44,21 @@ class CatAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun tapAtNormalized(normalizedX: Float, normalizedY: Float): Boolean {
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        manager.defaultDisplay.getRealMetrics(metrics)
+        if (metrics.widthPixels <= 0 || metrics.heightPixels <= 0) return false
+
+        val x = normalizedX.coerceIn(0f, 1f) * (metrics.widthPixels - 1)
+        val y = normalizedY.coerceIn(0f, 1f) * (metrics.heightPixels - 1)
+        val path = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0, 65)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return dispatchGesture(gesture, null, null)
+    }
+
     private fun typeIntoFocusedField(value: String): Boolean {
         if (value.isBlank()) return false
         val root = rootInActiveWindow ?: return false
@@ -72,6 +91,9 @@ class CatAccessibilityService : AccessibilityService() {
 
         fun execute(command: String, text: String = ""): Boolean =
             instance?.runCommand(command, text) ?: false
+
+        fun tapAtNormalized(x: Float, y: Float): Boolean =
+            instance?.tapAtNormalized(x, y) ?: false
 
         fun isEnabled(): Boolean = instance != null
     }
