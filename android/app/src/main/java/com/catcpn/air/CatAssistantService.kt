@@ -160,6 +160,28 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 stopService(Intent(this, AirCameraService::class.java))
                 speak("Air control stopped.")
             }
+            command.contains("enable screen control") || command.contains("accessibility settings") -> {
+                val settings = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    startActivity(settings)
+                    speak("Accessibility settings opened. Choose CAT CPN AIR and switch it on only if you want these screen controls.")
+                } catch (_: Exception) {
+                    speak("Please open Android Settings, then Accessibility, then Installed apps or Downloaded apps, and choose CAT CPN AIR.")
+                }
+            }
+            command == "go home" || command == "home" -> runScreenAction("home", "Going to the Home screen.")
+            command == "go back" || command == "back" -> runScreenAction("back", "Going back.")
+            command.contains("show recent apps") || command == "recent apps" -> runScreenAction("recents", "Showing recent apps.")
+            command.contains("show notifications") || command == "notifications" -> runScreenAction("notifications", "Opening notifications.")
+            command == "tap" || command == "click" || command == "select" -> runScreenAction("click_focused", "Trying to activate the focused control.")
+            command == "scroll down" -> runScreenAction("scroll_down", "Scrolling down.")
+            command == "scroll up" -> runScreenAction("scroll_up", "Scrolling up.")
+            command.startsWith("type ") -> {
+                val value = raw.trim().substringAfter(' ', "").trim()
+                if (value.isBlank()) speak("Tell me what to type.")
+                else runScreenAction("type", "Typing into the focused text field.", value)
+            }
             command.startsWith("open ") || command.startsWith("launch ") -> openApp(command.substringAfter(' ').trim())
             command.startsWith("search for ") || command.startsWith("search ") || command.startsWith("google ") ->
                 searchWeb(command.removePrefix("search for ").removePrefix("search ").removePrefix("google ").trim())
@@ -173,6 +195,15 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 speak("I can tell the time, open apps, search the web, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
             else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
         }
+    }
+
+    private fun runScreenAction(action: String, successMessage: String, text: String = "") {
+        if (!CatAccessibilityService.isEnabled()) {
+            speak("Screen control is not enabled. Open CAT CPN AIR and tap Enable CAT Screen Control, then enable it in Android Accessibility settings.")
+            return
+        }
+        if (CatAccessibilityService.execute(action, text)) speak(successMessage)
+        else speak("That action is not available on the current screen. Make sure the right field or control is focused.")
     }
 
     private fun openApp(appName: String) {
