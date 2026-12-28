@@ -1,30 +1,43 @@
 # CAT CPN AIR — Native Android prototype
 
-This Android Studio project is the native companion to the existing browser demo.
+CAT CPN AIR is a user-controlled Android prototype for hand-gesture navigation and voice commands. The Galaxy A07 is the initial test device.
 
-## Current milestone: native hand tracking + floating cursor
-- Explicit Start / Stop controls.
-- Camera and notification permissions requested while the app is visible.
-- Explicit Android "Display over other apps" permission for the floating cursor.
-- A camera foreground service with an ongoing notification and STOP action.
-- MediaPipe Hand Landmarker tracks one hand locally.
-- The floating green cursor follows the index fingertip.
-- Pinching thumb and index finger produces a visible selection pulse.
-- Camera frames are processed on-device; they are not recorded or uploaded.
+## Implemented features
 
-## Not implemented yet
-The pinch is currently a visual gesture signal only. It does not tap screen controls or launch other apps yet. Cross-app interaction needs a separately enabled Android Accessibility Service and carefully scoped actions. That will be a later milestone with clear user controls.
+- Camera-based hand tracking with a floating cursor.
+- Optional air-navigation gestures: held open palm for Home, held fist for Back, and three raised fingers for Recent Apps.
+- Optional gesture scrolling and pinch selection.
+- CAT voice assistant with UK English text-to-speech and Android speech recognition.
+- Voice commands for Home, Back, Recent Apps, notifications, Quick Settings, scrolling, focused-field typing, opening installed apps, and web search.
+- Media commands: play, pause, next/previous track, and media volume up/down.
+- Flashlight on/off/toggle and battery percentage/charging status.
+- Alarm preparation: CAT opens the Android Clock app with the requested time; the user reviews and saves it.
+- WhatsApp message preparation and phone dialer opening; the user chooses the recipient and confirms sending or calling.
+- Persistent foreground notifications and explicit Stop controls.
+
+## Important permissions and controls
+
+- Camera permission is needed for hand tracking and flashlight access.
+- Microphone permission is needed for voice commands.
+- Display-over-other-apps permission is used for the floating cursor.
+- Android Accessibility must be explicitly enabled by the user for cross-app navigation, scrolling, and typing.
+- Start camera tracking and CAT listening from the app while it is visible. Android may restrict background starts.
+- The camera and microphone have visible Android indicators while in use. Stop either service from CAT or its notification.
+- Air-navigation gestures are opt-in and should be disabled when not needed to avoid accidental actions.
+
+## Safety and platform limitations
+
+CAT does not silently send WhatsApp messages or place calls. It opens the relevant app or dialer for user review and confirmation. Alarm requests open Clock for confirmation rather than silently creating an alarm. Android does not allow this app to power off the phone directly. Voice recognition availability and offline operation depend on the speech-recognition provider and device settings. Some media commands depend on the active media app.
+
+Camera frames and hand landmarks are processed locally by this app and are not recorded or uploaded by the hand-tracking service. Speech recognition is provided by Android's configured recognition service; this app does not save audio or transcripts.
 
 ## Build
-Open the `android/` directory in Android Studio, allow Gradle sync, then run the `app` configuration on the Galaxy A07. The Gradle build downloads the official MediaPipe Hand Landmarker model into the build directory; it is not committed as a binary asset.
 
-A GitHub Actions workflow also attempts a debug APK build on changes to `android/`.
+Open `android/` in Android Studio and run the `app` configuration on a supported Android device. GitHub Actions builds a debug APK when files under `android/` change. The debug APK is published as the workflow artifact `cat-cpn-air-debug-apk` for 14 days.
 
-## Android requirements
+## Requirements
+
 - Android 8.0+ (minSdk 26).
-- Camera permission.
-- Notification permission on Android 13+.
-- "Display over other apps" permission for the cursor.
-- On Android 14+, the camera foreground service must be started while CAT CPN AIR is visible, after camera permission is granted.
-
-The service is intentionally visible and user-stoppable. Android's camera-use indicator remains active while the camera is running. The camera closes when Stop is pressed or the service is stopped.
+- A compatible front camera for hand tracking.
+- Camera, microphone, notification, and overlay permissions as applicable.
+- Android Accessibility service enabled only if the user wants cross-app controls.
