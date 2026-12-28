@@ -8,6 +8,8 @@ import android.app.Service
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.os.BatteryManager
+import android.content.IntentFilter
 import android.view.KeyEvent
 import android.content.Intent
 import android.net.Uri
@@ -161,6 +163,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 val now = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.UK))
                 speak("The time is $now.")
             }
+            command.contains("battery status") || command.contains("how much battery") || command.contains("battery level") || command.contains("am i charging") -> reportBatteryStatus()
             command.contains("stop air") || command.contains("stop hand tracking") -> {
                 stopService(Intent(this, AirCameraService::class.java))
                 speak("Air control stopped.")
@@ -224,8 +227,32 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 speak("Android does not allow CAT to power off your phone directly. Please use the phone's side power button.")
             command.contains("hello") || command.contains("how are you") -> speak("Hello. CAT is ready.")
             command.contains("help") || command.contains("what can you do") ->
-                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, control the flashlight, adjust media volume, play or pause media, skip tracks, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
+                speak("I can tell the time and battery status, open apps, search the web, open notifications and Quick Settings, control the flashlight, adjust media volume, play or pause media, skip tracks, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
             else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
+        }
+    }
+
+    private fun reportBatteryStatus() {
+        try {
+            val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (battery == null) {
+                speak("I couldn't read the battery status right now.")
+                return
+            }
+            val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            if (level < 0 || scale <= 0) {
+                speak("I couldn't read the battery percentage.")
+                return
+            }
+            val percent = (level * 100) / scale
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            speak("Your battery is at $percent percent. " +
+                if (charging) "Your phone is charging." else "Your phone is not charging.")
+        } catch (_: Exception) {
+            speak("I couldn't read the battery status right now.")
         }
     }
 
