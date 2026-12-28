@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">CAT CPN AIR</string>
+    <string name="cat_accessibility_description">Allows CAT to perform screen actions only when you give a voice command, such as Home, Back, scroll, or typing into the currently focused field. CAT does not read or save screen content.</string>
+</resources>
