@@ -73,6 +73,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "START AIR CONTROL"
             setOnClickListener { requestRequiredPermissions() }
         }
+        val airSpace = Button(this).apply {
+            text = "OPEN AIR SPACE — 3D DESKTOP"
+            setOnClickListener { startActivity(Intent(this@MainActivity, AirSpaceActivity::class.java)) }
+        }
         val stop = Button(this).apply {
             text = "STOP AIR CONTROL"
             setOnClickListener {
@@ -213,7 +217,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(gestureScrollButton); layout.addView(gestureNavigationButton); layout.addView(sensitivityButton); layout.addView(assistantTitle)
+        layout.addView(airSpace); layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(gestureScrollButton); layout.addView(gestureNavigationButton); layout.addView(sensitivityButton); layout.addView(assistantTitle)
         layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
