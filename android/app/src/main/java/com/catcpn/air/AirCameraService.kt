@@ -50,6 +50,9 @@ class AirCameraService : Service() {
     private var previousIndexY = -1f
     private var previousIndexX = -1f
     private var lastAirScrollAt = 0L
+    private var navigationPose = ""
+    private var navigationPoseSince = 0L
+    private var lastNavigationAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -210,6 +213,8 @@ class AirCameraService : Service() {
         if (landmarks.isEmpty() || landmarks[0].size <= 8) {
             cursorOverlay?.post { cursorOverlay?.visibility = android.view.View.INVISIBLE }
             wasPinching = false
+            navigationPose = ""
+            navigationPoseSince = 0L
             previousIndexY = -1f
             previousIndexX = -1f
             return
@@ -223,11 +228,42 @@ class AirCameraService : Service() {
         // Two raised fingers enable a deliberate vertical air-swipe.
         val indexExtended = hand[8].y() < hand[6].y()
         val middleExtended = hand[12].y() < hand[10].y()
-        val ringFolded = hand[16].y() > hand[14].y()
-        val pinkyFolded = hand[20].y() > hand[18].y()
+        val ringExtended = hand[16].y() < hand[14].y()
+        val pinkyExtended = hand[20].y() < hand[18].y()
+        val ringFolded = !ringExtended
+        val pinkyFolded = !pinkyExtended
         val twoFingerPose = indexExtended && middleExtended && ringFolded && pinkyFolded && !pinching
+        val openPalmPose = indexExtended && middleExtended && ringExtended && pinkyExtended && !pinching
+        val fistPose = !indexExtended && !middleExtended && !ringExtended && !pinkyExtended && !pinching
+        val recentsPose = indexExtended && middleExtended && ringExtended && pinkyFolded && !pinching
         val currentIndexX = indexTip.x()
         val currentIndexY = indexTip.y()
+
+        // Navigation requires explicit opt-in and a deliberate hold.
+        val requestedNavigation = when {
+            openPalmPose -> "home"
+            fistPose -> "back"
+            recentsPose -> "recents"
+            else -> ""
+        }
+        val navNow = SystemClock.elapsedRealtime()
+        if (gestureNavigationEnabled && requestedNavigation.isNotEmpty() && !twoFingerPose) {
+            if (navigationPose != requestedNavigation) {
+                navigationPose = requestedNavigation
+                navigationPoseSince = navNow
+            } else if (navNow - navigationPoseSince >= NAVIGATION_HOLD_MS &&
+                navNow - lastNavigationAt >= NAVIGATION_COOLDOWN_MS) {
+                val dispatched = CatAccessibilityService.execute(requestedNavigation)
+                if (dispatched) {
+                    lastNavigationAt = navNow
+                    Log.i(TAG, "Air navigation action dispatched: $requestedNavigation")
+                }
+                navigationPoseSince = navNow
+            }
+        } else {
+            navigationPose = ""
+            navigationPoseSince = 0L
+        }
         if (gestureScrollEnabled && twoFingerPose && previousIndexY >= 0f) {
             val deltaY = currentIndexY - previousIndexY
             val now = SystemClock.elapsedRealtime()
@@ -285,7 +321,7 @@ class AirCameraService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
             else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder.setContentTitle("CAT CPN AIR is active")
-            .setContentText(if (gestureClickEnabled) "Hand tracking • Gesture clicks ON • Tap STOP to end" else "Hand tracking active • Gesture clicks OFF")
+            .setContentText("Hand tracking • Clicks ${if (gestureClickEnabled) "ON" else "OFF"} • Navigation ${if (gestureNavigationEnabled) "ON" else "OFF"}")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -315,6 +351,7 @@ class AirCameraService : Service() {
             private set
         @Volatile var gestureClickEnabled = false
         @Volatile var gestureScrollEnabled = false
+        @Volatile var gestureNavigationEnabled = false
         private const val TAG = "CatCpnAir"
         private const val CHANNEL_ID = "cat_cpn_air_active"
         private const val NOTIFICATION_ID = 7301
@@ -324,5 +361,7 @@ class AirCameraService : Service() {
         private const val GESTURE_CLICK_COOLDOWN_MS = 1200L
         private const val AIR_SCROLL_DELTA = 0.12f
         private const val AIR_SCROLL_COOLDOWN_MS = 700L
+        private const val NAVIGATION_HOLD_MS = 900L
+        private const val NAVIGATION_COOLDOWN_MS = 1800L
     }
 }
