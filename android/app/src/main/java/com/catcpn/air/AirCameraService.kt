@@ -299,6 +299,8 @@ class AirCameraService : Service() {
             cursorOverlay?.visibility = android.view.View.VISIBLE
             cursorOverlay?.moveTo(lastCursorX, lastCursorY, pinching)
         }
+        // Mirror the live hand pointer into the optional Air Space desktop.
+        AirSpaceActivity.updateHand(lastCursorX, lastCursorY, pinching)
         if (pinching && !wasPinching) {
             Log.i(TAG, "AIR pinch/select gesture detected")
             if (gestureClickEnabled) {
