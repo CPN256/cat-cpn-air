@@ -14,6 +14,8 @@ let lastX = null;
 let lastSwipeAt = 0;
 let pinchLatched = false;
 let lastSelectAt = 0;
+let lastGesture = '';
+let gestureSince = 0;
 
 const setStatus = (live, text) => {
   $('statusDot').parentElement.classList.toggle('live', live);
@@ -28,8 +30,7 @@ async function loadHandTracker() {
   const vision = await FilesetResolver.forVisionTasks(
     'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
   );
-
-  const options = {
+  return HandLandmarker.createFromOptions(vision, {
     baseOptions: {
       modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
       delegate: 'CPU'
@@ -39,9 +40,7 @@ async function loadHandTracker() {
     minHandDetectionConfidence: 0.5,
     minHandPresenceConfidence: 0.5,
     minTrackingConfidence: 0.5
-  };
-
-  return HandLandmarker.createFromOptions(vision, options);
+  });
 }
 
 async function start() {
@@ -49,20 +48,11 @@ async function start() {
   btn.disabled = true;
   btn.textContent = 'CONNECTING CAMERA…';
 
-  if (!window.isSecureContext) {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     btn.disabled = false;
     btn.textContent = 'RETRY CAMERA';
-    setStatus(false, 'SECURE CONNECTION REQUIRED');
-    $('gesture').textContent = 'Open the HTTPS address';
-    showMessage('Camera access requires HTTPS. Open https://cat-cpn-air.vercel.app directly in Chrome, not inside an in-app browser.');
-    return;
-  }
-
-  if (!navigator.mediaDevices?.getUserMedia) {
-    btn.disabled = false;
-    btn.textContent = 'CAMERA NOT SUPPORTED';
-    setStatus(false, 'BROWSER UNSUPPORTED');
-    showMessage('This browser does not expose camera access. Open the site in the latest Google Chrome.');
+    setStatus(false, 'CAMERA UNAVAILABLE');
+    showMessage('Open the HTTPS site directly in the latest Google Chrome and allow camera permission.');
     return;
   }
 
@@ -73,8 +63,7 @@ async function start() {
           audio: false,
           video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 } }
         });
-      } catch (firstError) {
-        // A simpler request works on more mobile browsers and camera drivers.
+      } catch {
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       }
     }
@@ -83,7 +72,6 @@ async function start() {
     video.muted = true;
     video.playsInline = true;
     await video.play();
-
     $('placeholder').style.display = 'none';
     setStatus(true, 'CAMERA CONNECTED');
     $('gesture').textContent = 'Loading hand tracking…';
@@ -97,16 +85,16 @@ async function start() {
       setStatus(true, 'HAND TRACKING ACTIVE');
       $('trackingState').textContent = 'SCANNING';
       $('gesture').textContent = 'Show one hand';
-      showMessage('Camera connected. Hold one hand in view, then pinch your thumb and index finger to select a demo tile.');
+      showMessage('Try pointing, opening your palm, making a fist, and pinching your thumb and index finger.');
       requestAnimationFrame(loop);
-    } catch (trackerError) {
-      console.error('Hand tracking could not load:', trackerError);
+    } catch (error) {
+      console.error('Hand tracking could not load:', error);
       btn.disabled = false;
       btn.textContent = 'RETRY HAND TRACKING';
       $('trackingState').textContent = 'TRACKER UNAVAILABLE';
       $('gesture').textContent = 'Camera is connected';
       setStatus(true, 'CAMERA ONLY');
-      showMessage('The camera is working, but the hand-tracking model could not load. Check your internet connection, disable data-saving for this site, then tap RETRY HAND TRACKING. The shortcut buttons below still work by touch.');
+      showMessage('Camera is connected, but the tracking model could not load. Check your internet connection and retry hand tracking.');
     }
   } catch (error) {
     console.error('Camera connection failed:', error);
@@ -115,14 +103,30 @@ async function start() {
     btn.disabled = false;
     btn.textContent = 'RETRY CAMERA';
     setStatus(false, 'CAMERA ERROR');
-    $('gesture').textContent = error.name === 'NotAllowedError' ? 'Camera permission blocked' :
-      error.name === 'NotFoundError' ? 'No camera found' : 'Could not connect';
+    $('gesture').textContent = error.name === 'NotAllowedError' ? 'Camera permission blocked' : 'Could not connect';
     showMessage(error.name === 'NotAllowedError'
-      ? 'Camera permission is blocked. In Chrome, open site settings for cat-cpn-air.vercel.app, set Camera to Allow, reload the page, and try again.'
+      ? 'Allow camera permission in Chrome site settings, reload, and retry.'
       : error.name === 'NotReadableError'
-        ? 'The camera may be busy in another app. Close other camera apps, reload this page, and retry.'
-        : 'Camera connection failed. Open this site in Chrome, allow camera permission, and retry. Details: ' + error.message);
+        ? 'The camera may be busy in another app. Close other camera apps and retry.'
+        : 'Camera connection failed: ' + error.message);
   }
+}
+
+function classifyGesture(points) {
+  const extended = [
+    points[8].y < points[6].y,
+    points[12].y < points[10].y,
+    points[16].y < points[14].y,
+    points[20].y < points[18].y
+  ];
+  const count = extended.filter(Boolean).length;
+  const pinchDistance = Math.hypot(points[8].x - points[4].x, points[8].y - points[4].y);
+  if (pinchDistance < 0.055) return 'PINCH / SELECT';
+  if (count === 4) return 'OPEN PALM';
+  if (count === 0) return 'CLOSED FIST';
+  if (extended[0] && count === 1) return 'POINT / MOVE';
+  if (count >= 2) return 'TWO-FINGER GESTURE';
+  return 'HAND DETECTED';
 }
 
 function loop() {
@@ -145,18 +149,29 @@ function loop() {
         const wrap = document.querySelector('.camera-wrap');
         const x = (1 - tip.x) * wrap.clientWidth;
         const y = tip.y * wrap.clientHeight;
+        const gesture = classifyGesture(points);
+
         cursor.style.display = 'block';
         cursor.style.left = x + 'px';
         cursor.style.top = y + 'px';
+        cursor.classList.toggle('pinching', gesture === 'PINCH / SELECT');
 
-        const pinching = Math.hypot(tip.x - thumb.x, tip.y - thumb.y) < 0.055;
-        cursor.classList.toggle('pinching', pinching);
-        $('gesture').textContent = pinching ? 'PINCH / SELECT' : 'POINT / MOVE';
-        $('handPill').textContent = pinching ? 'PINCH DETECTED' : 'HAND DETECTED';
+        if (gesture !== lastGesture) {
+          lastGesture = gesture;
+          gestureSince = Date.now();
+        }
+        $('gesture').textContent = gesture;
+        $('handPill').textContent = 'HAND DETECTED';
         $('trackingState').textContent = 'TRACKING';
         $('cursorPos').textContent = Math.round(x) + ', ' + Math.round(y);
         $('confidence').textContent = 'HAND FOUND';
         drawLandmarks(points);
+
+        if (gesture === 'OPEN PALM' && Date.now() - gestureSince > 350) {
+          $('handPill').textContent = 'OPEN PALM';
+        } else if (gesture === 'CLOSED FIST' && Date.now() - gestureSince > 350) {
+          $('handPill').textContent = 'FIST DETECTED';
+        }
 
         if (lastX !== null && Math.abs(x - lastX) > 90 && Date.now() - lastSwipeAt > 900) {
           $('gesture').textContent = x > lastX ? 'SWIPE RIGHT' : 'SWIPE LEFT';
@@ -164,11 +179,11 @@ function loop() {
         }
         lastX = x;
 
-        if (pinching && !pinchLatched && Date.now() - lastSelectAt > 700) {
-          selectTile(x, y);
+        if (gesture === 'PINCH / SELECT' && !pinchLatched && Date.now() - lastSelectAt > 700) {
+          selectTile(x);
           lastSelectAt = Date.now();
         }
-        pinchLatched = pinching;
+        pinchLatched = gesture === 'PINCH / SELECT';
       } else {
         cursor.style.display = 'none';
         $('gesture').textContent = 'Show one hand';
@@ -177,6 +192,7 @@ function loop() {
         $('cursorPos').textContent = '—';
         $('confidence').textContent = '—';
         lastX = null;
+        lastGesture = '';
         pinchLatched = false;
       }
     } catch (error) {
@@ -204,7 +220,7 @@ function selectTile(x) {
   const selected = tiles[index];
   if (selected) {
     tiles.forEach(tile => tile.classList.toggle('selected', tile === selected));
-    showMessage(selected.dataset.action + ' demo panel selected by pinch. This browser prototype does not open or control Android apps yet.');
+    showMessage(selected.dataset.action + ' demo panel selected by pinch. Android app control requires a native app and explicit permissions.');
   }
 }
 
