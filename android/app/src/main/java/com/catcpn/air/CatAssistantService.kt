@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -159,10 +160,84 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 stopService(Intent(this, AirCameraService::class.java))
                 speak("Air control stopped.")
             }
+            command.startsWith("open ") || command.startsWith("launch ") -> openApp(command.substringAfter(' ').trim())
+            command.startsWith("search for ") || command.startsWith("search ") || command.startsWith("google ") ->
+                searchWeb(command.removePrefix("search for ").removePrefix("search ").removePrefix("google ").trim())
+            command.startsWith("whatsapp ") || command.startsWith("send whatsapp ") || command.startsWith("message ") ->
+                prepareWhatsAppMessage(command.removePrefix("send ").removePrefix("whatsapp ").removePrefix("message ").trim())
+            command.startsWith("call ") || command.startsWith("dial ") -> prepareCall(command.substringAfter(' ').trim())
+            command.contains("turn off my phone") || command.contains("power off") ->
+                speak("Android does not allow CAT to power off your phone directly. Please use the phone's side power button.")
             command.contains("hello") || command.contains("how are you") -> speak("Hello. CAT is ready.")
             command.contains("help") || command.contains("what can you do") ->
-                speak("I can tell you the time, stop AIR control, and stop listening. More commands will be added.")
-            else -> speak("I heard you say $command. That command is not available yet.")
+                speak("I can tell the time, open apps, search the web, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
+            else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
+        }
+    }
+
+    private fun openApp(appName: String) {
+        if (appName.isBlank()) { speak("Which app should I open?"); return }
+        val normalized = appName.lowercase(Locale.ROOT)
+        val candidates = packageManager.getInstalledApplications(0)
+        val match = candidates.firstOrNull {
+            packageManager.getApplicationLabel(it).toString().lowercase(Locale.ROOT) == normalized ||
+                packageManager.getApplicationLabel(it).toString().lowercase(Locale.ROOT).contains(normalized)
+        }
+        val launch = match?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { startActivity(launch); speak("Opening ${packageManager.getApplicationLabel(match)}.") }
+            catch (_: Exception) { speak("Android blocked opening that app from the background. Unlock your phone and open CAT to try again.") }
+        } else speak("I couldn't find an installed app called $appName.")
+    }
+
+    private fun searchWeb(query: String) {
+        if (query.isBlank()) { speak("What should I search for?"); return }
+        val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+            putExtra("query", query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try { startActivity(intent); speak("Searching the web for $query.") }
+        catch (_: Exception) {
+            val browser = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { startActivity(browser); speak("Opening search results for $query.") }
+            catch (_: Exception) { speak("I couldn't open a browser right now.") }
+        }
+    }
+
+    private fun prepareWhatsAppMessage(message: String) {
+        if (message.isBlank()) { speak("Say the message after WhatsApp."); return }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+            setPackage("com.whatsapp")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "Review your WhatsApp message").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            speak("I've prepared that message in WhatsApp. Review it and choose the recipient before sending.")
+        } catch (_: Exception) {
+            speak("WhatsApp could not be opened. Check that it is installed.")
+        }
+    }
+
+    private fun prepareCall(target: String) {
+        if (target.isBlank()) { speak("Who or what number should I call?"); return }
+        val number = target.filter { it.isDigit() || it == '+' }
+        if (number.length >= 6) {
+            val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { startActivity(dial); speak("I've opened the dialer. Check the number and tap call when ready.") }
+            catch (_: Exception) { speak("I couldn't open the phone dialer.") }
+        } else {
+            val contacts = packageManager.getLaunchIntentForPackage("com.google.android.contacts")
+                ?: packageManager.getLaunchIntentForPackage("com.android.contacts")
+            if (contacts != null) {
+                contacts.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { startActivity(contacts); speak("Find $target in Contacts and confirm the call there.") }
+                catch (_: Exception) { speak("Open Contacts and choose $target to call.") }
+            } else speak("Open Contacts and choose $target. CAT will not place calls without your confirmation.")
         }
     }
 
