@@ -16,6 +16,9 @@ let pinchLatched = false;
 let lastSelectAt = 0;
 let lastGesture = '';
 let gestureSince = 0;
+let interactionPaused = false;
+let selectedTileIndex = 0;
+let lastPanelSwipeAt = 0;
 
 const setStatus = (live, text) => {
   $('statusDot').parentElement.classList.toggle('live', live);
@@ -160,7 +163,10 @@ function loop() {
           lastGesture = gesture;
           gestureSince = Date.now();
         }
-        $('gesture').textContent = gesture;
+        $('gesture').textContent = interactionPaused ? 'INTERACTION PAUSED' : gesture;
+        if (gesture === 'OPEN PALM' && Date.now() - gestureSince > 500) interactionPaused = true;
+        if (gesture === 'CLOSED FIST' && Date.now() - gestureSince > 500) interactionPaused = false;
+        $('handPill').textContent = interactionPaused ? 'PAUSED · MAKE A FIST TO RESUME' : 'HAND DETECTED';
         $('handPill').textContent = 'HAND DETECTED';
         $('trackingState').textContent = 'TRACKING';
         $('cursorPos').textContent = Math.round(x) + ', ' + Math.round(y);
@@ -173,13 +179,15 @@ function loop() {
           $('handPill').textContent = 'FIST DETECTED';
         }
 
-        if (lastX !== null && Math.abs(x - lastX) > 90 && Date.now() - lastSwipeAt > 900) {
-          $('gesture').textContent = x > lastX ? 'SWIPE RIGHT' : 'SWIPE LEFT';
+        if (!interactionPaused && lastX !== null && Math.abs(x - lastX) > 90 && Date.now() - lastSwipeAt > 900) {
+          const direction = x > lastX ? 1 : -1;
+          $('gesture').textContent = direction > 0 ? 'SWIPE RIGHT' : 'SWIPE LEFT';
+          navigateTiles(direction);
           lastSwipeAt = Date.now();
         }
         lastX = x;
 
-        if (gesture === 'PINCH / SELECT' && !pinchLatched && Date.now() - lastSelectAt > 700) {
+        if (!interactionPaused && gesture === 'PINCH / SELECT' && !pinchLatched && Date.now() - lastSelectAt > 700) {
           selectTile(x);
           lastSelectAt = Date.now();
         }
@@ -216,17 +224,73 @@ function drawLandmarks(points) {
 function selectTile(x) {
   const tiles = [...document.querySelectorAll('.tile')];
   const width = document.querySelector('.camera-wrap').clientWidth;
-  const index = Math.max(0, Math.min(tiles.length - 1, Math.floor((x / width) * tiles.length)));
-  const selected = tiles[index];
+  selectedTileIndex = Math.max(0, Math.min(tiles.length - 1, Math.floor((x / width) * tiles.length)));
+  const selected = tiles[selectedTileIndex];
   if (selected) {
     tiles.forEach(tile => tile.classList.toggle('selected', tile === selected));
-    showMessage(selected.dataset.action + ' demo panel selected by pinch. Android app control requires a native app and explicit permissions.');
+    openPanel(selected.dataset.action);
   }
 }
 
+function navigateTiles(direction) {
+  const tiles = [...document.querySelectorAll('.tile')];
+  if (!tiles.length || Date.now() - lastPanelSwipeAt < 650) return;
+  selectedTileIndex = (selectedTileIndex + direction + tiles.length) % tiles.length;
+  tiles.forEach((tile, index) => tile.classList.toggle('selected', index === selectedTileIndex));
+  lastPanelSwipeAt = Date.now();
+  showMessage(tiles[selectedTileIndex].dataset.action + ' selected by swipe. Pinch to open it.');
+}
+
+function openPanel(name) {
+  document.getElementById('airPanel')?.remove();
+  const panel = document.createElement('section');
+  panel.id = 'airPanel';
+  Object.assign(panel.style, {position:'fixed',inset:'0',zIndex:'20',background:'rgba(1,8,14,.88)',display:'grid',placeItems:'center',padding:'20px'});
+  const card = document.createElement('div');
+  Object.assign(card.style, {width:'min(440px,100%)',padding:'24px',border:'1px solid #5eeaff',borderRadius:'14px',background:'#0a1621',boxShadow:'0 0 45px #5eeaff33',color:'#e9faff',fontFamily:'system-ui'});
+  const heading = document.createElement('h2');
+  heading.textContent = 'CAT CPN AIR · ' + name.toUpperCase();
+  const description = document.createElement('p');
+  description.style.color = '#a8c0cc';
+  const actions = document.createElement('div');
+  Object.assign(actions.style, {display:'grid',gap:'10px'});
+  const close = document.createElement('button');
+  close.textContent = 'CLOSE PANEL';
+  close.style.cssText = 'padding:12px;border:1px solid #5eeaff;background:#102b39;color:#e9faff;border-radius:8px;font-weight:700';
+  close.addEventListener('click', () => panel.remove());
+  if (name === 'Home') {
+    description.textContent = 'Your AIR dashboard is active. Use gestures to navigate the control deck.';
+    addPanelAction(actions, 'Show gesture guide', () => showMessage('Point to move · pinch to open · swipe to change panels · open palm to pause · fist to resume.'));
+  } else if (name === 'Media') {
+    description.textContent = 'Media controls preview. This web prototype cannot control other phone apps or system audio.';
+    addPanelAction(actions, 'Media panel status', () => showMessage('Media panel opened. Native Android media-session integration is a later development stage.'));
+  } else if (name === 'Apps') {
+    description.textContent = 'App launcher preview. Opening installed Android apps requires a native Android application and user-approved permissions.';
+    addPanelAction(actions, 'View integration requirements', () => showMessage('Next platform step: build the CAT CPN AIR native Android companion.'));
+  } else {
+    description.textContent = 'Adjust the prototype interaction mode.';
+    addPanelAction(actions, 'Resume gesture interaction', () => { interactionPaused = false; showMessage('Gesture interaction resumed.'); });
+    addPanelAction(actions, 'Pause gesture interaction', () => { interactionPaused = true; showMessage('Gesture interaction paused. Make a fist to resume.'); });
+  }
+  card.append(heading, description, actions, close);
+  panel.append(card);
+  panel.addEventListener('click', event => { if (event.target === panel) panel.remove(); });
+  document.body.append(panel);
+}
+
+function addPanelAction(parent, label, action) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.style.cssText = 'padding:12px;border:1px solid #286078;background:#0c202d;color:#5eeaff;border-radius:8px;text-align:left';
+  button.addEventListener('click', action);
+  parent.append(button);
+}
+
 function chooseTile(tile) {
-  document.querySelectorAll('.tile').forEach(item => item.classList.toggle('selected', item === tile));
-  showMessage(tile.dataset.action + ' demo panel selected. Android-wide app control is not available in a browser page.');
+  const tiles = [...document.querySelectorAll('.tile')];
+  selectedTileIndex = tiles.indexOf(tile);
+  tiles.forEach(item => item.classList.toggle('selected', item === tile));
+  openPanel(tile.dataset.action);
 }
 
 $('startBtn').addEventListener('click', () => {
