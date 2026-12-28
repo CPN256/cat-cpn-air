@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.media.AudioManager
+import android.view.KeyEvent
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -191,6 +192,18 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             command.startsWith("whatsapp ") || command.startsWith("send whatsapp ") || command.startsWith("message ") ->
                 prepareWhatsAppMessage(command.removePrefix("send ").removePrefix("whatsapp ").removePrefix("message ").trim())
             command.startsWith("call ") || command.startsWith("dial ") -> prepareCall(command.substringAfter(' ').trim())
+            command.contains("play music") || command == "play" || command.contains("resume music") -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Resuming media playback.")
+            }
+            command.contains("pause music") || command == "pause" || command.contains("stop music") -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Pausing media playback.")
+            }
+            command.contains("next song") || command.contains("next track") -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Skipping to the next track.")
+            }
+            command.contains("previous song") || command.contains("previous track") -> {
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Going to the previous track.")
+            }
             command.contains("volume up") || command.contains("increase volume") || command == "louder" -> {
                 adjustMusicVolume(AudioManager.ADJUST_RAISE)
             }
@@ -201,8 +214,19 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 speak("Android does not allow CAT to power off your phone directly. Please use the phone's side power button.")
             command.contains("hello") || command.contains("how are you") -> speak("Hello. CAT is ready.")
             command.contains("help") || command.contains("what can you do") ->
-                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, adjust media volume, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
+                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, adjust media volume, play or pause media, skip tracks, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
             else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
+        }
+    }
+
+    private fun sendMediaKey(keyCode: Int, confirmation: String) {
+        try {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+            speak(confirmation)
+        } catch (_: Exception) {
+            speak("I couldn't control media playback. Check that a media app is open.")
         }
     }
 
