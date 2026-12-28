@@ -277,16 +277,34 @@ class AirCameraService : Service() {
         }
         if (gestureScrollEnabled && twoFingerPose && previousIndexY >= 0f) {
             val deltaY = currentIndexY - previousIndexY
+            val deltaX = currentIndexX - previousIndexX
             val now = SystemClock.elapsedRealtime()
-            if (kotlin.math.abs(deltaY) >= AIR_SCROLL_DELTA && now - lastAirScrollAt >= AIR_SCROLL_COOLDOWN_MS) {
-                val startY = (currentIndexY - deltaY).coerceIn(0f, 1f)
-                val dispatched = CatAccessibilityService.swipeAtNormalized(
-                    previousIndexX.coerceIn(0f, 1f), startY,
-                    currentIndexX.coerceIn(0f, 1f), currentIndexY.coerceIn(0f, 1f)
-                )
-                if (dispatched) {
-                    lastAirScrollAt = now
-                    Log.i(TAG, "Two-finger air scroll dispatched")
+            if (now - lastAirScrollAt >= AIR_SCROLL_COOLDOWN_MS) {
+                when {
+                    kotlin.math.abs(deltaY) >= AIR_SCROLL_DELTA &&
+                        kotlin.math.abs(deltaY) > kotlin.math.abs(deltaX) -> {
+                        val startY = (currentIndexY - deltaY).coerceIn(0f, 1f)
+                        val dispatched = CatAccessibilityService.swipeAtNormalized(
+                            previousIndexX.coerceIn(0f, 1f), startY,
+                            currentIndexX.coerceIn(0f, 1f), currentIndexY.coerceIn(0f, 1f)
+                        )
+                        if (dispatched) {
+                            lastAirScrollAt = now
+                            Log.i(TAG, "Two-finger vertical air scroll dispatched")
+                        }
+                    }
+                    kotlin.math.abs(deltaX) >= AIR_SWIPE_DELTA &&
+                        kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) -> {
+                        val startX = (currentIndexX - deltaX).coerceIn(0f, 1f)
+                        val dispatched = CatAccessibilityService.swipeAtNormalized(
+                            startX, previousIndexY.coerceIn(0f, 1f),
+                            currentIndexX.coerceIn(0f, 1f), currentIndexY.coerceIn(0f, 1f)
+                        )
+                        if (dispatched) {
+                            lastAirScrollAt = now
+                            Log.i(TAG, "Two-finger horizontal air swipe dispatched")
+                        }
+                    }
                 }
             }
         }
@@ -376,6 +394,7 @@ class AirCameraService : Service() {
         private const val PINCH_THRESHOLD_HIGH = 0.07f
         private const val GESTURE_CLICK_COOLDOWN_MS = 1200L
         private const val AIR_SCROLL_DELTA = 0.12f
+        private const val AIR_SWIPE_DELTA = 0.16f
         private const val AIR_SCROLL_COOLDOWN_MS = 700L
         private const val NAVIGATION_HOLD_MS_LOW = 1200L
         private const val NAVIGATION_HOLD_MS = 900L
