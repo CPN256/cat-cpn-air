@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050b12"><title>CAT CPN AIR</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="shell">
+  <header><div class="brand"><span class="orb"></span><div><strong>CAT CPN <em>AIR</em></strong><small>GESTURE INTERFACE · A07 PROTOTYPE</small></div></div><div class="status"><i id="statusDot"></i><span id="statusText">CAMERA OFF</span></div></header>
+  <section class="hero"><div><p class="eyebrow">AIR CONTROL SYSTEM / 001</p><h1>Your hands.<br><span>Your interface.</span></h1><p class="sub">Move your index finger to guide the air cursor. Pinch your thumb and index finger to select.</p><button id="startBtn" class="primary">ACTIVATE CAMERA <b>↗</b></button><p class="privacy">Camera is used locally for hand tracking. No video is recorded or uploaded.</p></div><div class="visual"><div class="ring r1"></div><div class="ring r2"></div><div class="crosshair">✣</div><div class="float-card fc1">AIR LINK <b>READY</b></div><div class="float-card fc2">HAND TRACKING <b id="trackingState">STANDBY</b></div><div class="hand-symbol">✋</div></div></section>
+  <section class="workspace"><div class="section-head"><div><p class="eyebrow">LIVE SENSOR</p><h2>Gesture workspace</h2></div><span class="pill" id="handPill">NO HAND DETECTED</span></div>
+    <div class="camera-wrap"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas><div class="camera-placeholder" id="placeholder"><div class="camera-icon">◉</div><strong>Camera preview</strong><span>Activate the camera to begin hand tracking.</span></div><div class="cursor" id="cursor"></div><div class="cam-label">LIVE · ON-DEVICE PROCESSING</div></div>
+    <div class="metrics"><div><small>GESTURE</small><b id="gesture">Waiting</b></div><div><small>CURSOR</small><b id="cursorPos">—</b></div><div><small>DETECTION</small><b id="confidence">—</b></div></div>
+  </section>
+  <section class="controls"><div class="section-head"><div><p class="eyebrow">AIR SHORTCUTS</p><h2>Control deck</h2></div><span class="muted">DEMO ACTIONS</span></div><div class="tiles"><button class="tile" data-action="Home"><span>⌂</span><b>HOME</b><small>Dashboard</small></button><button class="tile" data-action="Media"><span>♫</span><b>MEDIA</b><small>Playback panel</small></button><button class="tile" data-action="Apps"><span>▦</span><b>APPS</b><small>App launcher</small></button><button class="tile" data-action="Settings"><span>⚙</span><b>SETTINGS</b><small>Preferences</small></button></div><p class="notice" id="notice">These shortcuts are visual prototype controls. Android-wide app control will require a native app and explicit permissions.</p></section>
+  <footer>CAT CPN AIR <span>·</span> EXPERIMENTAL BUILD 0.1 <span>·</span> KEEP THIS PAGE OPEN TO TRACK</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>
