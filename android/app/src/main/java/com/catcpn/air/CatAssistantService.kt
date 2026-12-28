@@ -173,6 +173,8 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             command == "go home" || command == "home" -> runScreenAction("home", "Going to the Home screen.")
             command == "go back" || command == "back" -> runScreenAction("back", "Going back.")
             command.contains("show recent apps") || command == "recent apps" -> runScreenAction("recents", "Showing recent apps.")
+            command.contains("quick settings") || command.contains("open quick panel") -> runScreenAction("quick_settings", "Opening Quick Settings. You can choose a setting on the panel.")
+            command.contains("close notifications") || command.contains("close quick settings") || command.contains("dismiss panel") -> runScreenAction("back", "Closing the current panel.")
             command.contains("show notifications") || command == "notifications" -> runScreenAction("notifications", "Opening notifications.")
             command == "tap" || command == "click" || command == "select" -> runScreenAction("click_focused", "Trying to activate the focused control.")
             command == "scroll down" -> runScreenAction("scroll_down", "Scrolling down.")
@@ -192,7 +194,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 speak("Android does not allow CAT to power off your phone directly. Please use the phone's side power button.")
             command.contains("hello") || command.contains("how are you") -> speak("Hello. CAT is ready.")
             command.contains("help") || command.contains("what can you do") ->
-                speak("I can tell the time, open apps, search the web, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
+                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
             else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
         }
     }
