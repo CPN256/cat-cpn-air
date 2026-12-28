@@ -227,8 +227,8 @@ class AirCameraService : Service() {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastGestureClickAt >= GESTURE_CLICK_COOLDOWN_MS) {
                     lastGestureClickAt = now
-                    val clicked = CatAccessibilityService.execute("click_focused")
-                    Log.i(TAG, if (clicked) "Gesture click performed on focused control" else "Gesture click ignored: no focused clickable control or Accessibility unavailable")
+                    val clicked = CatAccessibilityService.tapAtNormalized(lastCursorX, lastCursorY)
+                    Log.i(TAG, if (clicked) "Gesture tap dispatched at cursor coordinates" else "Gesture tap ignored: Accessibility gesture dispatch unavailable")
                 }
             }
         }
