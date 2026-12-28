@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.media.AudioManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -190,12 +191,28 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             command.startsWith("whatsapp ") || command.startsWith("send whatsapp ") || command.startsWith("message ") ->
                 prepareWhatsAppMessage(command.removePrefix("send ").removePrefix("whatsapp ").removePrefix("message ").trim())
             command.startsWith("call ") || command.startsWith("dial ") -> prepareCall(command.substringAfter(' ').trim())
+            command.contains("volume up") || command.contains("increase volume") || command == "louder" -> {
+                adjustMusicVolume(AudioManager.ADJUST_RAISE)
+            }
+            command.contains("volume down") || command.contains("decrease volume") || command == "quieter" -> {
+                adjustMusicVolume(AudioManager.ADJUST_LOWER)
+            }
             command.contains("turn off my phone") || command.contains("power off") ->
                 speak("Android does not allow CAT to power off your phone directly. Please use the phone's side power button.")
             command.contains("hello") || command.contains("how are you") -> speak("Hello. CAT is ready.")
             command.contains("help") || command.contains("what can you do") ->
-                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
+                speak("I can tell the time, open apps, search the web, open notifications and Quick Settings, adjust media volume, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
             else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
+        }
+    }
+
+    private fun adjustMusicVolume(direction: Int) {
+        try {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+            speak(if (direction == AudioManager.ADJUST_RAISE) "Media volume increased." else "Media volume decreased.")
+        } catch (_: Exception) {
+            speak("I couldn't change the media volume.")
         }
     }
 
