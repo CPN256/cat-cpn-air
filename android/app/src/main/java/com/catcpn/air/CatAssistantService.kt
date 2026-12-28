@@ -234,13 +234,13 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun prepareAlarm(command: String) {
-        val timeText = Regex("""(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?""")
+        val timeText = Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""")
             .find(command)?.value?.trim()
         if (timeText == null) {
             speak("Please say a time, for example, set alarm for 7 AM or 7 30 PM.")
             return
         }
-        val match = Regex("""(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?""").matchEntire(timeText)
+        val match = Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""").matchEntire(timeText)
         val hourValue = match?.groupValues?.get(1)?.toIntOrNull()
         val minute = match?.groupValues?.get(2)?.takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
         val meridiem = match?.groupValues?.get(3)?.lowercase(Locale.ROOT).orEmpty()
