@@ -11,7 +11,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.graphics.Matrix
-import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -23,6 +22,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import com.google.mediapipe.framework.image.BitmapImageBuilder
@@ -44,6 +44,7 @@ class AirCameraService : Service() {
     private var cursorOverlay: AirCursorOverlay? = null
     private var lastFrameAt = 0L
     private var wasPinching = false
+    private var lastGestureClickAt = 0L
     private var lastCursorX = 0f
     private var lastCursorY = 0f
 
@@ -67,7 +68,6 @@ class AirCameraService : Service() {
         openFrontCamera()
         return START_NOT_STICKY
     }
-
 
     private fun initializeHandLandmarker() {
         try {
@@ -221,7 +221,17 @@ class AirCameraService : Service() {
             cursorOverlay?.visibility = android.view.View.VISIBLE
             cursorOverlay?.moveTo(lastCursorX, lastCursorY, pinching)
         }
-        if (pinching && !wasPinching) Log.i(TAG, "AIR pinch/select gesture detected")
+        if (pinching && !wasPinching) {
+            Log.i(TAG, "AIR pinch/select gesture detected")
+            if (gestureClickEnabled) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastGestureClickAt >= GESTURE_CLICK_COOLDOWN_MS) {
+                    lastGestureClickAt = now
+                    val clicked = CatAccessibilityService.execute("click_focused")
+                    Log.i(TAG, if (clicked) "Gesture click performed on focused control" else "Gesture click ignored: no focused clickable control or Accessibility unavailable")
+                }
+            }
+        }
         wasPinching = pinching
     }
 
@@ -244,7 +254,7 @@ class AirCameraService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
             else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder.setContentTitle("CAT CPN AIR is active")
-            .setContentText("Hand tracking active • Tap STOP to end")
+            .setContentText(if (gestureClickEnabled) "Hand tracking • Gesture clicks ON • Tap STOP to end" else "Hand tracking active • Gesture clicks OFF")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -272,11 +282,13 @@ class AirCameraService : Service() {
     companion object {
         @Volatile var isRunning = false
             private set
+        @Volatile var gestureClickEnabled = false
         private const val TAG = "CatCpnAir"
         private const val CHANNEL_ID = "cat_cpn_air_active"
         private const val NOTIFICATION_ID = 7301
         private const val ACTION_STOP = "com.catcpn.air.STOP"
         private const val FRAME_INTERVAL_MS = 100L
         private const val PINCH_THRESHOLD = 0.055f
+        private const val GESTURE_CLICK_COOLDOWN_MS = 1200L
     }
 }
