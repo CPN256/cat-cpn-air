@@ -36,6 +36,7 @@ class CatAccessibilityService : AccessibilityService() {
             "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
             "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
             "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
             "type" -> typeIntoFocusedField(text)
             "click_focused" -> clickFocusedNode()
             "scroll_down" -> scrollFocusedNode(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
