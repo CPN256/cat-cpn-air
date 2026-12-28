@@ -84,6 +84,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "STOP CAT LISTENING"
             setOnClickListener { stopService(Intent(this@MainActivity, CatAssistantService::class.java)); respond("CAT stopped listening.") }
         }
+        val screenControl = Button(this).apply {
+            text = "ENABLE CAT SCREEN CONTROL"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                respond("Android Accessibility settings opened. Find CAT CPN AIR under installed services and enable it only if you want CAT to control supported screen actions.")
+            }
+        }
         val assistantTitle = TextView(this).apply {
             text = "CAT — VOICE ASSISTANT"
             textSize = 18f
@@ -132,7 +139,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(assistantTitle)
+        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(assistantTitle)
         layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
@@ -172,7 +179,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 respond("Air control stopped.")
             }
             command.contains("what can you do") || command.contains("help") ->
-                respond("I can start or stop AIR control, tell you the time, and answer basic built-in commands. Voice input uses the phone's speech recognition service.")
+                respond("I can start or stop AIR control, tell you the time, and answer basic built-in commands. Voice input uses the phone's speech recognition service. Screen control is optional and requires enabling CAT CPN AIR in Android Accessibility settings.")
             command.contains("open settings") ->
                 respond("Opening Android settings.") .also { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             else -> respond("I heard you. I currently support basic phone commands. More assistant skills can be added in the next version.")
