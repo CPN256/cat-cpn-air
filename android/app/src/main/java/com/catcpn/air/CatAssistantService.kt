@@ -164,6 +164,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 speak("The time is $now.")
             }
             command.contains("battery status") || command.contains("how much battery") || command.contains("battery level") || command.contains("am i charging") -> reportBatteryStatus()
+            command.startsWith("set alarm") || command.startsWith("alarm for") || command.startsWith("wake me at") -> prepareAlarm(command)
             command.contains("stop air") || command.contains("stop hand tracking") -> {
                 stopService(Intent(this, AirCameraService::class.java))
                 speak("Air control stopped.")
@@ -227,8 +228,45 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                 speak("Android does not allow CAT to power off your phone directly. Please use the phone's side power button.")
             command.contains("hello") || command.contains("how are you") -> speak("Hello. CAT is ready.")
             command.contains("help") || command.contains("what can you do") ->
-                speak("I can tell the time and battery status, open apps, search the web, open notifications and Quick Settings, control the flashlight, adjust media volume, play or pause media, skip tracks, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
+                speak("I can tell the time and battery status, prepare alarms in the Clock app, open apps, search the web, open notifications and Quick Settings, control the flashlight, adjust media volume, play or pause media, skip tracks, prepare WhatsApp messages, open the phone dialer, stop AIR control, and stop listening.")
             else -> speak("I heard you say $command. Try saying open followed by an app name, search for followed by words, WhatsApp followed by a message, or call followed by a phone number.")
+        }
+    }
+
+    private fun prepareAlarm(command: String) {
+        val timeText = Regex("""(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?""")
+            .find(command)?.value?.trim()
+        if (timeText == null) {
+            speak("Please say a time, for example, set alarm for 7 AM or 7 30 PM.")
+            return
+        }
+        val match = Regex("""(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?""").matchEntire(timeText)
+        val hourValue = match?.groupValues?.get(1)?.toIntOrNull()
+        val minute = match?.groupValues?.get(2)?.takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
+        val meridiem = match?.groupValues?.get(3)?.lowercase(Locale.ROOT).orEmpty()
+        if (hourValue == null || minute !in 0..59 ||
+            (meridiem.isNotEmpty() && hourValue !in 1..12) ||
+            (meridiem.isEmpty() && hourValue !in 0..23)) {
+            speak("That time doesn't look valid. Please say a time such as 7 AM or 19 30.")
+            return
+        }
+        val hour = when (meridiem) {
+            "am" -> if (hourValue == 12) 0 else hourValue
+            "pm" -> if (hourValue == 12) 12 else hourValue + 12
+            else -> hourValue
+        }
+        val alarm = Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+            putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+            putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "CAT CPN AIR alarm")
+            putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(alarm)
+            speak("I've opened the Clock app with that alarm time. Review it and save the alarm.")
+        } catch (_: Exception) {
+            speak("I couldn't open the Clock app. Please set the alarm manually.")
         }
     }
 
