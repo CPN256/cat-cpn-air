@@ -178,7 +178,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             command == "scroll down" -> runScreenAction("scroll_down", "Scrolling down.")
             command == "scroll up" -> runScreenAction("scroll_up", "Scrolling up.")
             command.startsWith("type ") -> {
-                val value = raw.trim().substringAfter(' ', "").trim()
+                val value = command.removePrefix("type ").trim()
                 if (value.isBlank()) speak("Tell me what to type.")
                 else runScreenAction("type", "Typing into the focused text field.", value)
             }
