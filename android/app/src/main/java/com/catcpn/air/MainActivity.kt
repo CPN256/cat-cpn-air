@@ -1,0 +1,98 @@
+package com.catcpn.air
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+class MainActivity : Activity() {
+    private lateinit var status: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 40, 32, 40)
+            setBackgroundColor(0xFF07130F.toInt())
+        }
+
+        val title = TextView(this).apply {
+            text = "CAT CPN AIR"
+            textSize = 30f
+            setTextColor(0xFF69F0AE.toInt())
+            gravity = Gravity.CENTER
+        }
+        val subtitle = TextView(this).apply {
+            text = "NATIVE AIR CONTROL PROTOTYPE"
+            textSize = 13f
+            setTextColor(0xFFB8D8C8.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 28)
+        }
+        status = TextView(this).apply {
+            text = "Status: stopped"
+            textSize = 16f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 24)
+        }
+        val start = Button(this).apply {
+            text = "START AIR CONTROL"
+            setOnClickListener { requestCameraAndStart() }
+        }
+        val stop = Button(this).apply {
+            text = "STOP AIR CONTROL"
+            setOnClickListener { stopService(Intent(this@MainActivity, AirCameraService::class.java)); status.text = "Status: stopped" }
+        }
+        val note = TextView(this).apply {
+            text = "The camera stays active only while the visible AIR Control notification is present. This prototype establishes the safe foreground-camera foundation; hand tracking and cross-app gestures are the next development stage."
+            textSize = 13f
+            setTextColor(0xFFB8D8C8.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 28, 0, 0)
+        }
+
+        layout.addView(title)
+        layout.addView(subtitle)
+        layout.addView(status)
+        layout.addView(start)
+        layout.addView(stop)
+        layout.addView(note)
+        setContentView(layout)
+    }
+
+    private fun requestCameraAndStart() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            return
+        }
+        startAirService()
+    }
+
+    private fun startAirService() {
+        val intent = Intent(this, AirCameraService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        status.text = "Status: starting — check the notification"
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CAMERA && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            startAirService()
+        } else if (requestCode == REQUEST_CAMERA) {
+            status.text = "Camera permission is required to start AIR Control."
+        }
+    }
+
+    companion object {
+        private const val REQUEST_CAMERA = 401
+    }
+}
