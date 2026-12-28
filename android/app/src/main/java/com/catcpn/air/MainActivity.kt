@@ -76,6 +76,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 respond("Air control stopped.")
             }
         }
+        val catStart = Button(this).apply {
+            text = "START CAT LISTENING"
+            setOnClickListener { requestCatStart() }
+        }
+        val catStop = Button(this).apply {
+            text = "STOP CAT LISTENING"
+            setOnClickListener { stopService(Intent(this@MainActivity, CatAssistantService::class.java)); respond("CAT stopped listening.") }
+        }
         val assistantTitle = TextView(this).apply {
             text = "CAT — VOICE ASSISTANT"
             textSize = 18f
@@ -118,13 +126,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         row.addView(mic, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val note = TextView(this).apply {
-            text = "Privacy: voice recognition starts only when you tap TALK. The microphone is not secretly listening. On the lock screen, CAT can be surfaced through Android notifications, but Android does not allow this app to unlock the phone or silently listen for a wake word."
+            text = "Privacy: CAT listens only after you tap START CAT LISTENING. A persistent notification and Android microphone indicator remain visible. Say “Hey CAT” before a command. Android may use its speech-recognition provider; offline recognition depends on the provider installed on your phone. CAT cannot unlock the phone."
             textSize = 12f
             setTextColor(0xFFB8D8C8.toInt())
             setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(assistantTitle)
+        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(assistantTitle)
         layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
@@ -169,6 +177,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 respond("Opening Android settings.") .also { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             else -> respond("I heard you. I currently support basic phone commands. More assistant skills can be added in the next version.")
         }
+    }
+
+    private fun requestCatStart() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_CAT_AUDIO)
+            return
+        }
+        startCatService()
+    }
+
+    private fun startCatService() {
+        val intent = Intent(this, CatAssistantService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        respond("CAT is starting. You can lock the phone after the listening notification appears.")
     }
 
     private fun beginListening() {
@@ -249,6 +271,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val notificationsGranted = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             if (cameraGranted && notificationsGranted) requestOverlayPermission()
             else status.text = "Allow camera and notifications to start AIR Control."
+        } else if (requestCode == REQUEST_CAT_AUDIO) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCatService()
+            else appendMessage("CAT", "Microphone permission was not granted.")
         } else if (requestCode == REQUEST_AUDIO) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginListening()
             else appendMessage("CAT", "Microphone permission was not granted.")
@@ -267,5 +292,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val REQUEST_PERMISSIONS = 401
         private const val REQUEST_OVERLAY = 402
         private const val REQUEST_AUDIO = 403
+        private const val REQUEST_CAT_AUDIO = 404
     }
 }
