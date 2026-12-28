@@ -27,6 +27,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var conversation: TextView
     private lateinit var input: EditText
     private lateinit var gestureClickButton: Button
+    private lateinit var gestureScrollButton: Button
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -73,7 +74,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "STOP AIR CONTROL"
             setOnClickListener {
                 AirCameraService.gestureClickEnabled = false
+                AirCameraService.gestureScrollEnabled = false
                 refreshGestureClickButton()
+                refreshGestureScrollButton()
                 stopService(Intent(this@MainActivity, AirCameraService::class.java))
                 status.text = "AIR status: stopped"
                 respond("Air control stopped. Gesture clicks are off.")
@@ -110,6 +113,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         refreshGestureClickButton()
+        gestureScrollButton = Button(this).apply {
+            setOnClickListener {
+                if (AirCameraService.gestureScrollEnabled) {
+                    AirCameraService.gestureScrollEnabled = false
+                    respond("Air scrolling is OFF.")
+                } else if (!CatAccessibilityService.isEnabled()) {
+                    respond("First enable CAT screen control in Android Accessibility settings. Air scrolling remains OFF until enabled here.")
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else {
+                    AirCameraService.gestureScrollEnabled = true
+                    respond("Air scrolling is ON. Raise your index and middle fingers, keep the other fingers folded, then move your hand up or down.")
+                }
+                refreshGestureScrollButton()
+            }
+        }
+        refreshGestureScrollButton()
         val assistantTitle = TextView(this).apply {
             text = "CAT — VOICE ASSISTANT"
             textSize = 18f
@@ -152,13 +171,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         row.addView(mic, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val note = TextView(this).apply {
-            text = "Privacy: CAT listens only after you tap START CAT LISTENING. A persistent notification and Android microphone indicator remain visible. Say “Hey CAT” before a command. Android may use its speech-recognition provider; offline recognition depends on the provider installed on your phone. CAT cannot unlock the phone. Gesture clicks are optional and default OFF. When enabled, a pinch sends a tap at the cursor position."
+            text = "Privacy: CAT listens only after you tap START CAT LISTENING. A persistent notification and Android microphone indicator remain visible. Say “Hey CAT” before a command. Android may use its speech-recognition provider; offline recognition depends on the provider installed on your phone. CAT cannot unlock the phone. Gesture clicks and air scrolling are optional and default OFF. Two raised fingers can scroll vertically when air scrolling is enabled."
             textSize = 12f
             setTextColor(0xFFB8D8C8.toInt())
             setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(assistantTitle)
+        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(gestureScrollButton); layout.addView(assistantTitle)
         layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
@@ -167,6 +186,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun refreshGestureClickButton() {
         if (::gestureClickButton.isInitialized) {
             gestureClickButton.text = if (AirCameraService.gestureClickEnabled) "GESTURE CLICKS: ON (TAP TO TURN OFF)" else "GESTURE CLICKS: OFF (TAP TO ENABLE)"
+        }
+    }
+
+    private fun refreshGestureScrollButton() {
+        if (::gestureScrollButton.isInitialized) {
+            gestureScrollButton.text = if (AirCameraService.gestureScrollEnabled) "AIR SCROLL: ON (TAP TO TURN OFF)" else "AIR SCROLL: OFF (TAP TO ENABLE)"
         }
     }
 
@@ -200,7 +225,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             command.contains("stop air") || command == "stop" -> {
                 AirCameraService.gestureClickEnabled = false
+                AirCameraService.gestureScrollEnabled = false
                 refreshGestureClickButton()
+                refreshGestureScrollButton()
                 stopService(Intent(this, AirCameraService::class.java))
                 status.text = "AIR status: stopped"
                 respond("Air control stopped. Gesture clicks are off.")
@@ -265,6 +292,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         if (::status.isInitialized && AirCameraService.isRunning) status.text = "AIR status: tracking active"
         refreshGestureClickButton()
+        refreshGestureScrollButton()
     }
 
     private fun requestRequiredPermissions() {
