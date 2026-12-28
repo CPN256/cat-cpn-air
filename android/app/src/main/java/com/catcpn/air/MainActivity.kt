@@ -16,14 +16,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(32, 40, 32, 40)
             setBackgroundColor(0xFF07130F.toInt())
         }
-
         val title = TextView(this).apply {
             text = "CAT CPN AIR"
             textSize = 30f
@@ -46,53 +44,54 @@ class MainActivity : Activity() {
         }
         val start = Button(this).apply {
             text = "START AIR CONTROL"
-            setOnClickListener { requestCameraAndStart() }
+            setOnClickListener { requestRequiredPermissions() }
         }
         val stop = Button(this).apply {
             text = "STOP AIR CONTROL"
-            setOnClickListener { stopService(Intent(this@MainActivity, AirCameraService::class.java)); status.text = "Status: stopped" }
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, AirCameraService::class.java))
+                status.text = "Status: stopped"
+            }
         }
         val note = TextView(this).apply {
-            text = "The camera stays active only while the visible AIR Control notification is present. This prototype establishes the safe foreground-camera foundation; hand tracking and cross-app gestures are the next development stage."
+            text = "When active, the front camera runs with a persistent Stop notification. This prototype establishes the visible foreground-camera foundation. Hand tracking and cross-app gesture actions are the next milestones."
             textSize = 13f
             setTextColor(0xFFB8D8C8.toInt())
             gravity = Gravity.CENTER
             setPadding(0, 28, 0, 0)
         }
-
-        layout.addView(title)
-        layout.addView(subtitle)
-        layout.addView(status)
-        layout.addView(start)
-        layout.addView(stop)
-        layout.addView(note)
+        layout.addView(title); layout.addView(subtitle); layout.addView(status)
+        layout.addView(start); layout.addView(stop); layout.addView(note)
         setContentView(layout)
     }
 
-    private fun requestCameraAndStart() {
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-            return
+    private fun requestRequiredPermissions() {
+        val needed = mutableListOf(Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        startAirService()
+        val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
+        } else {
+            startAirService()
+        }
     }
 
     private fun startAirService() {
         val intent = Intent(this, AirCameraService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        status.text = "Status: starting — check the notification"
+        status.text = "Status: starting — check the persistent notification"
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_CAMERA && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            startAirService()
-        } else if (requestCode == REQUEST_CAMERA) {
-            status.text = "Camera permission is required to start AIR Control."
+        if (requestCode == REQUEST_PERMISSIONS) {
+            val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (cameraGranted) startAirService()
+            else status.text = "Camera permission is required to start AIR Control."
         }
     }
 
-    companion object {
-        private const val REQUEST_CAMERA = 401
-    }
+    companion object { private const val REQUEST_PERMISSIONS = 401 }
 }
