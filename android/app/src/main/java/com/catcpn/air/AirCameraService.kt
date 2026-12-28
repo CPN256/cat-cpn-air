@@ -7,18 +7,31 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
+import android.graphics.Matrix
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.media.Image
 import android.media.ImageReader
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Log
+import android.view.WindowManager
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
+import java.io.ByteArrayOutputStream
+import kotlin.math.hypot
 
 class AirCameraService : Service() {
     private var camera: CameraDevice? = null
@@ -26,10 +39,32 @@ class AirCameraService : Service() {
     private var cameraHandler: Handler? = null
     private var session: CameraCaptureSession? = null
     private var imageReader: ImageReader? = null
+    private var handLandmarker: HandLandmarker? = null
+    private var windowManager: WindowManager? = null
+    private var cursorOverlay: AirCursorOverlay? = null
+    private var lastFrameAt = 0L
+    private var wasPinching = false
+    private var lastCursorX = 0f
+    private var lastCursorY = 0f
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        isRunning = true
+        try {
+            val options = HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
+                .setRunningMode(RunningMode.VIDEO)
+                .setNumHands(1)
+                .setMinHandDetectionConfidence(0.55f)
+                .setMinHandPresenceConfidence(0.5f)
+                .setMinTrackingConfidence(0.5f)
+                .build()
+            handLandmarker = HandLandmarker.createFromOptions(this, options)
+        } catch (e: Exception) {
+            Log.e(TAG, "Hand model could not be loaded", e)
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -41,8 +76,23 @@ class AirCameraService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         } else startForeground(NOTIFICATION_ID, notification)
+        showCursorOverlay()
         openFrontCamera()
         return START_NOT_STICKY
+    }
+
+    private fun showCursorOverlay() {
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "Overlay permission not granted; cursor hidden")
+            return
+        }
+        try {
+            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+            cursorOverlay = AirCursorOverlay(this)
+            windowManager?.addView(cursorOverlay, AirCursorOverlay.layoutParams())
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not show cursor overlay", e)
+        }
     }
 
     private fun openFrontCamera() {
@@ -52,28 +102,16 @@ class AirCameraService : Service() {
         try {
             val manager = getSystemService(CAMERA_SERVICE) as CameraManager
             val frontId = manager.cameraIdList.firstOrNull { id ->
-                manager.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
-                    android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
+                manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
             } ?: manager.cameraIdList.firstOrNull()
             if (frontId == null) { Log.e(TAG, "No camera found"); stopSelf(); return }
-
             manager.openCamera(frontId, object : CameraDevice.StateCallback() {
-                override fun onOpened(device: CameraDevice) {
-                    camera = device
-                    startCameraStream(device)
-                }
-                override fun onDisconnected(device: CameraDevice) {
-                    device.close(); camera = null; stopSelf()
-                }
+                override fun onOpened(device: CameraDevice) { camera = device; startCameraStream(device) }
+                override fun onDisconnected(device: CameraDevice) { device.close(); camera = null; stopSelf() }
                 override fun onError(device: CameraDevice, error: Int) {
-                    device.close(); camera = null
-                    Log.e(TAG, "Camera error: $error"); stopSelf()
+                    device.close(); camera = null; Log.e(TAG, "Camera error: $error"); stopSelf()
                 }
             }, cameraHandler)
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Camera permission missing", e); stopSelf()
-        } catch (e: CameraAccessException) {
-            Log.e(TAG, "Unable to access camera", e); stopSelf()
         } catch (e: Exception) {
             Log.e(TAG, "Camera startup failed", e); stopSelf()
         }
@@ -85,8 +123,18 @@ class AirCameraService : Service() {
             val reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 2)
             imageReader = reader
             reader.setOnImageAvailableListener({ source ->
-                source.acquireLatestImage()?.close()
+                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    val now = System.currentTimeMillis()
+                    if (now - lastFrameAt >= FRAME_INTERVAL_MS) {
+                        lastFrameAt = now
+                        analyzeFrame(image)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Frame analysis failed", e)
+                } finally { image.close() }
             }, cameraHandler)
+
             device.createCaptureSession(listOf(reader.surface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(configured: CameraCaptureSession) {
                     if (camera !== device) { configured.close(); return }
@@ -94,19 +142,83 @@ class AirCameraService : Service() {
                     val request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                         addTarget(reader.surface)
                         set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                        set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, android.util.Range(10, 15))
                     }.build()
                     configured.setRepeatingRequest(request, null, cameraHandler)
-                    Log.i(TAG, "Camera stream active. Frames are drained locally; no recording or upload.")
+                    Log.i(TAG, "Hand tracking camera stream active")
                 }
                 override fun onConfigureFailed(failed: CameraCaptureSession) {
-                    Log.e(TAG, "Camera stream configuration failed")
-                    stopSelf()
+                    Log.e(TAG, "Camera stream configuration failed"); stopSelf()
                 }
             }, cameraHandler)
         } catch (e: Exception) {
-            Log.e(TAG, "Unable to start camera stream", e)
-            stopSelf()
+            Log.e(TAG, "Unable to start camera stream", e); stopSelf()
         }
+    }
+
+    private fun analyzeFrame(image: Image) {
+        val bitmap = imageToBitmap(image) ?: return
+        val mirrored = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { preScale(-1f, 1f) }, true)
+        if (mirrored !== bitmap) bitmap.recycle()
+        val mpImage = BitmapImageBuilder(mirrored).build()
+        try {
+            val result = handLandmarker?.detectForVideo(mpImage, System.currentTimeMillis()) ?: return
+            updateCursor(result)
+        } finally {
+            mirrored.recycle()
+        }
+    }
+
+    private fun imageToBitmap(image: Image): Bitmap? {
+        val width = image.width
+        val height = image.height
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+        val nv21 = ByteArray(width * height * 3 / 2)
+        var output = 0
+        val yBuffer = yPlane.buffer
+        for (row in 0 until height) {
+            val rowStart = row * yPlane.rowStride
+            for (col in 0 until width) nv21[output++] = yBuffer.get(rowStart + col * yPlane.pixelStride)
+        }
+        val uBuffer = uPlane.buffer
+        val vBuffer = vPlane.buffer
+        for (row in 0 until height / 2) {
+            for (col in 0 until width / 2) {
+                val uvIndexU = row * uPlane.rowStride + col * uPlane.pixelStride
+                val uvIndexV = row * vPlane.rowStride + col * vPlane.pixelStride
+                nv21[output++] = vBuffer.get(uvIndexV)
+                nv21[output++] = uBuffer.get(uvIndexU)
+            }
+        }
+        val yuv = android.graphics.YuvImage(nv21, ImageFormat.NV21, width, height, null)
+        val bytes = ByteArrayOutputStream()
+        if (!yuv.compressToJpeg(android.graphics.Rect(0, 0, width, height), 72, bytes)) return null
+        return BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())
+    }
+
+    private fun updateCursor(result: HandLandmarkerResult) {
+        val landmarks = result.landmarks()
+        if (landmarks.isEmpty() || landmarks[0].size <= 8) {
+            cursorOverlay?.post { cursorOverlay?.visibility = android.view.View.INVISIBLE }
+            wasPinching = false
+            return
+        }
+        val hand = landmarks[0]
+        val indexTip = hand[8]
+        val thumbTip = hand[4]
+        val pinchDistance = hypot(indexTip.x() - thumbTip.x(), indexTip.y() - thumbTip.y())
+        val pinching = pinchDistance < PINCH_THRESHOLD
+        val smooth = 0.35f
+        lastCursorX = if (lastCursorX == 0f) indexTip.x() else lastCursorX * (1f - smooth) + indexTip.x() * smooth
+        lastCursorY = if (lastCursorY == 0f) indexTip.y() else lastCursorY * (1f - smooth) + indexTip.y() * smooth
+        cursorOverlay?.post {
+            cursorOverlay?.visibility = android.view.View.VISIBLE
+            cursorOverlay?.moveTo(lastCursorX, lastCursorY, pinching)
+        }
+        if (pinching && !wasPinching) Log.i(TAG, "AIR pinch/select gesture detected")
+        wasPinching = pinching
     }
 
     private fun createNotificationChannel() {
@@ -121,13 +233,12 @@ class AirCameraService : Service() {
     private fun buildNotification(): Notification {
         val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val stopIntent = PendingIntent.getService(this, 1,
-            Intent(this, AirCameraService::class.java).setAction(ACTION_STOP),
+        val stopIntent = PendingIntent.getService(this, 1, Intent(this, AirCameraService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
             else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder.setContentTitle("CAT CPN AIR is active")
-            .setContentText("Front camera in use • Tap STOP to end")
+            .setContentText("Hand tracking active • Tap STOP to end")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -136,9 +247,13 @@ class AirCameraService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
+        try { windowManager?.removeView(cursorOverlay) } catch (_: Exception) {}
+        cursorOverlay = null; windowManager = null
         session?.close(); session = null
         camera?.close(); camera = null
         imageReader?.close(); imageReader = null
+        handLandmarker?.close(); handLandmarker = null
         cameraThread?.quitSafely(); cameraThread = null; cameraHandler = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -147,9 +262,13 @@ class AirCameraService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        @Volatile var isRunning = false
+            private set
         private const val TAG = "CatCpnAir"
         private const val CHANNEL_ID = "cat_cpn_air_active"
         private const val NOTIFICATION_ID = 7301
         private const val ACTION_STOP = "com.catcpn.air.STOP"
+        private const val FRAME_INTERVAL_MS = 100L
+        private const val PINCH_THRESHOLD = 0.055f
     }
 }
