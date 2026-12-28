@@ -88,8 +88,10 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_PERMISSIONS) {
             val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-            if (cameraGranted) startAirService()
-            else status.text = "Camera permission is required to start AIR Control."
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (cameraGranted && notificationsGranted) startAirService()
+            else status.text = "Allow camera and notifications to keep the visible AIR Control service running."
         }
     }
 
