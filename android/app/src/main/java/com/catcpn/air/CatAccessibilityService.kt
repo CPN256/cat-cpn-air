@@ -1,0 +1,78 @@
+package com.catcpn.air
+
+import android.accessibilityservice.AccessibilityService
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.os.Bundle
+
+/**
+ * Optional, user-enabled screen control.
+ * Does not collect or log screen text. Only performs explicit commands on request.
+ */
+class CatAccessibilityService : AccessibilityService() {
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Intentionally do not inspect or store window content or event text.
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    fun runCommand(command: String, text: String = ""): Boolean {
+        return when (command) {
+            "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+            "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+            "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            "type" -> typeIntoFocusedField(text)
+            "click_focused" -> clickFocusedNode()
+            "scroll_down" -> scrollFocusedNode(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            "scroll_up" -> scrollFocusedNode(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+            else -> false
+        }
+    }
+
+    private fun typeIntoFocusedField(value: String): Boolean {
+        if (value.isBlank()) return false
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!focused.isEditable) return false
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        }
+        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun clickFocusedNode(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+            ?: root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return false
+        return focused.isClickable && focused.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun scrollFocusedNode(action: Int): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+            ?: root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: root
+        return focused.performAction(action)
+    }
+
+    companion object {
+        @Volatile private var instance: CatAccessibilityService? = null
+
+        fun execute(command: String, text: String = ""): Boolean =
+            instance?.runCommand(command, text) ?: false
+
+        fun isEnabled(): Boolean = instance != null
+    }
+}
