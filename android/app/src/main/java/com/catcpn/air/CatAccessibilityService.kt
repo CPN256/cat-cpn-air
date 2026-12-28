@@ -59,6 +59,23 @@ class CatAccessibilityService : AccessibilityService() {
         return dispatchGesture(gesture, null, null)
     }
 
+    private fun swipeAtNormalized(startX: Float, startY: Float, endX: Float, endY: Float): Boolean {
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        manager.defaultDisplay.getRealMetrics(metrics)
+        if (metrics.widthPixels <= 0 || metrics.heightPixels <= 0) return false
+
+        fun screenX(value: Float) = value.coerceIn(0f, 1f) * (metrics.widthPixels - 1)
+        fun screenY(value: Float) = value.coerceIn(0f, 1f) * (metrics.heightPixels - 1)
+        val path = Path().apply {
+            moveTo(screenX(startX), screenY(startY))
+            lineTo(screenX(endX), screenY(endY))
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0, 260)
+        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
     private fun typeIntoFocusedField(value: String): Boolean {
         if (value.isBlank()) return false
         val root = rootInActiveWindow ?: return false
@@ -94,6 +111,9 @@ class CatAccessibilityService : AccessibilityService() {
 
         fun tapAtNormalized(x: Float, y: Float): Boolean =
             instance?.tapAtNormalized(x, y) ?: false
+
+        fun swipeAtNormalized(startX: Float, startY: Float, endX: Float, endY: Float): Boolean =
+            instance?.swipeAtNormalized(startX, startY, endX, endY) ?: false
 
         fun isEnabled(): Boolean = instance != null
     }
