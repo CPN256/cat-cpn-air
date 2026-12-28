@@ -104,7 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } else {
                     AirCameraService.gestureClickEnabled = true
-                    respond("Gesture clicks are ON. A deliberate pinch can activate only the currently focused clickable control. Keep your hand away from the camera when you do not want to click.")
+                    respond("Gesture clicks are ON. A pinch taps the screen at the cursor position. Test on harmless controls first, and turn this off whenever you do not want taps.")
                 }
                 refreshGestureClickButton()
             }
@@ -152,7 +152,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         row.addView(mic, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val note = TextView(this).apply {
-            text = "Privacy: CAT listens only after you tap START CAT LISTENING. A persistent notification and Android microphone indicator remain visible. Say “Hey CAT” before a command. Android may use its speech-recognition provider; offline recognition depends on the provider installed on your phone. CAT cannot unlock the phone. Gesture clicks are optional, default OFF, and only target the currently focused clickable control."
+            text = "Privacy: CAT listens only after you tap START CAT LISTENING. A persistent notification and Android microphone indicator remain visible. Say “Hey CAT” before a command. Android may use its speech-recognition provider; offline recognition depends on the provider installed on your phone. CAT cannot unlock the phone. Gesture clicks are optional and default OFF. When enabled, a pinch sends a tap at the cursor position."
             textSize = 12f
             setTextColor(0xFFB8D8C8.toInt())
             setPadding(0, 12, 0, 0)
