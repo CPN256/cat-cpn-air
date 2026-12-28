@@ -101,11 +101,11 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
                     override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) { scheduleRestart() }
+                    override fun onError(error: Int) { scheduleRestart(1200L) }
                     override fun onResults(results: android.os.Bundle?) {
                         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         if (!words.isNullOrBlank()) processRecognizedSpeech(words)
-                        scheduleRestart()
+                        scheduleRestart(2600L)
                     }
                     override fun onPartialResults(partialResults: android.os.Bundle?) {}
                     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -124,13 +124,13 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun scheduleRestart() {
+    private fun scheduleRestart(delayMs: Long = 1200L) {
         if (!isRunning || restarting) return
         restarting = true
         mainHandler.postDelayed({
             restarting = false
             if (isRunning) startRecognition()
-        }, 900L)
+        }, delayMs)
     }
 
     private fun processRecognizedSpeech(raw: String) {
@@ -169,7 +169,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
     private fun speak(message: String) {
         if (ttsReady) {
             tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "cat_voice_reply")
-            mainHandler.postDelayed({ if (isRunning) scheduleRestart() }, 1800L)
+            // The recognition cycle is restarted after a short speech-output pause.
         } else {
             Log.i(TAG, message)
         }
