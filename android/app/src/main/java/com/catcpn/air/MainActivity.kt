@@ -8,41 +8,61 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var status: TextView
+    private lateinit var conversation: TextView
+    private lateinit var input: EditText
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        buildScreen()
+        appendMessage("CAT", "Hello. I'm CAT, your CAT CPN AIR assistant. You can type or tap the microphone to talk.")
+    }
+
+    private fun buildScreen() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32, 40, 32, 40)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(24, 28, 24, 24)
             setBackgroundColor(0xFF07130F.toInt())
         }
         val title = TextView(this).apply {
             text = "CAT CPN AIR"
-            textSize = 30f
+            textSize = 28f
             setTextColor(0xFF69F0AE.toInt())
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "NATIVE HAND-TRACKING PROTOTYPE"
-            textSize = 13f
+            text = "AIR CONTROL + CAT VOICE ASSISTANT"
+            textSize = 12f
             setTextColor(0xFFB8D8C8.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 28)
+            setPadding(0, 8, 0, 16)
         }
         status = TextView(this).apply {
-            text = "Status: stopped"
-            textSize = 16f
+            text = "AIR status: stopped"
+            textSize = 14f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 24)
+            setPadding(0, 8, 0, 12)
         }
         val start = Button(this).apply {
             text = "START AIR CONTROL"
@@ -52,24 +72,142 @@ class MainActivity : Activity() {
             text = "STOP AIR CONTROL"
             setOnClickListener {
                 stopService(Intent(this@MainActivity, AirCameraService::class.java))
-                status.text = "Status: stopped"
+                status.text = "AIR status: stopped"
+                respond("Air control stopped.")
             }
         }
-        val note = TextView(this).apply {
-            text = "AIR uses the front camera to track one hand. A floating cursor follows your index finger; pinch gives a visual selection pulse. Enable Display over other apps when Android asks. This milestone does not yet tap or launch other apps."
-            textSize = 13f
-            setTextColor(0xFFB8D8C8.toInt())
+        val assistantTitle = TextView(this).apply {
+            text = "CAT — VOICE ASSISTANT"
+            textSize = 18f
+            setTextColor(0xFF69F0AE.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 28, 0, 0)
+            setPadding(0, 20, 0, 8)
+        }
+        conversation = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(12, 12, 12, 12)
+            text = "CAT is ready."
+        }
+        val scroll = ScrollView(this).apply {
+            addView(conversation)
+            setBackgroundColor(0xFF10231B.toInt())
+        }
+        input = EditText(this).apply {
+            hint = "Ask CAT something..."
+            setHintTextColor(0xFF9BB8A8.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
+            setSingleLine(true)
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val send = Button(this).apply {
+            text = "SEND"
+            setOnClickListener {
+                val question = input.text.toString().trim()
+                if (question.isNotEmpty()) { input.text.clear(); handleCommand(question) }
+            }
+        }
+        val mic = Button(this).apply {
+            text = "🎙 TALK"
+            setOnClickListener { beginListening() }
+        }
+        row.addView(send, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(mic, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val note = TextView(this).apply {
+            text = "Privacy: voice recognition starts only when you tap TALK. The microphone is not secretly listening. On the lock screen, CAT can be surfaced through Android notifications, but Android does not allow this app to unlock the phone or silently listen for a wake word."
+            textSize = 12f
+            setTextColor(0xFFB8D8C8.toInt())
+            setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(note)
+        layout.addView(start); layout.addView(stop); layout.addView(assistantTitle)
+        layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
+    }
+
+    override fun onInit(statusCode: Int) {
+        ttsReady = statusCode == TextToSpeech.SUCCESS
+        if (ttsReady) tts?.language = Locale.UK
+    }
+
+    private fun appendMessage(who: String, message: String) {
+        if (!::conversation.isInitialized) return
+        conversation.append("\n\n$who: $message")
+    }
+
+    private fun respond(message: String) {
+        appendMessage("CAT", message)
+        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "cat_reply")
+    }
+
+    private fun handleCommand(raw: String) {
+        appendMessage("YOU", raw)
+        val command = raw.lowercase(Locale.ROOT)
+        when {
+            command.contains("hello") || command.contains("hi cat") -> respond("Hello. CAT is ready.")
+            command.contains("time") -> {
+                val time = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.UK))
+                respond("The time is $time.")
+            }
+            command.contains("start air") || command == "start" -> {
+                respond("Starting air control. Please approve the camera and overlay permissions if Android asks.")
+                requestRequiredPermissions()
+            }
+            command.contains("stop air") || command == "stop" -> {
+                stopService(Intent(this, AirCameraService::class.java))
+                status.text = "AIR status: stopped"
+                respond("Air control stopped.")
+            }
+            command.contains("what can you do") || command.contains("help") ->
+                respond("I can start or stop AIR control, tell you the time, and answer basic built-in commands. Voice input uses the phone's speech recognition service.")
+            command.contains("open settings") ->
+                respond("Opening Android settings.") .also { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            else -> respond("I heard you. I currently support basic phone commands. More assistant skills can be added in the next version.")
+        }
+    }
+
+    private fun beginListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            respond("Speech recognition is not available on this phone right now.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+        speechRecognizer?.destroy()
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { appendMessage("CAT", "Listening...") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) { appendMessage("CAT", "I couldn't recognise that. Tap TALK and try again.") }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!spoken.isNullOrBlank()) handleCommand(spoken)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.UK.toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            recognizer.startListening(intent)
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized && AirCameraService.isRunning) status.text = "Status: AIR tracking active"
+        if (::status.isInitialized && AirCameraService.isRunning) status.text = "AIR status: tracking active"
     }
 
     private fun requestRequiredPermissions() {
@@ -85,8 +223,7 @@ class MainActivity : Activity() {
     private fun requestOverlayPermission() {
         if (!Settings.canDrawOverlays(this)) {
             status.text = "Enable CAT CPN AIR in Display over other apps, then return here."
-            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            startActivityForResult(intent, REQUEST_OVERLAY)
+            startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), REQUEST_OVERLAY)
         } else startAirService()
     }
 
@@ -109,15 +246,26 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_PERMISSIONS) {
             val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             if (cameraGranted && notificationsGranted) requestOverlayPermission()
             else status.text = "Allow camera and notifications to start AIR Control."
+        } else if (requestCode == REQUEST_AUDIO) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginListening()
+            else appendMessage("CAT", "Microphone permission was not granted.")
         }
+    }
+
+    override fun onDestroy() {
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
     }
 
     companion object {
         private const val REQUEST_PERMISSIONS = 401
         private const val REQUEST_OVERLAY = 402
+        private const val REQUEST_AUDIO = 403
     }
 }
