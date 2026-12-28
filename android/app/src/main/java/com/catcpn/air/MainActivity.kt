@@ -26,6 +26,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var status: TextView
     private lateinit var conversation: TextView
     private lateinit var input: EditText
+    private lateinit var gestureClickButton: Button
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -71,9 +72,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val stop = Button(this).apply {
             text = "STOP AIR CONTROL"
             setOnClickListener {
+                AirCameraService.gestureClickEnabled = false
+                refreshGestureClickButton()
                 stopService(Intent(this@MainActivity, AirCameraService::class.java))
                 status.text = "AIR status: stopped"
-                respond("Air control stopped.")
+                respond("Air control stopped. Gesture clicks are off.")
             }
         }
         val catStart = Button(this).apply {
@@ -91,6 +94,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 respond("Android Accessibility settings opened. Find CAT CPN AIR under installed services and enable it only if you want CAT to control supported screen actions.")
             }
         }
+        gestureClickButton = Button(this).apply {
+            setOnClickListener {
+                if (AirCameraService.gestureClickEnabled) {
+                    AirCameraService.gestureClickEnabled = false
+                    respond("Gesture clicks are OFF. Pinches will move the cursor but won't activate controls.")
+                } else if (!CatAccessibilityService.isEnabled()) {
+                    respond("First enable CAT screen control in Android Accessibility settings. Gesture clicks remain OFF until you enable it here.")
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else {
+                    AirCameraService.gestureClickEnabled = true
+                    respond("Gesture clicks are ON. A deliberate pinch can activate only the currently focused clickable control. Keep your hand away from the camera when you do not want to click.")
+                }
+                refreshGestureClickButton()
+            }
+        }
+        refreshGestureClickButton()
         val assistantTitle = TextView(this).apply {
             text = "CAT — VOICE ASSISTANT"
             textSize = 18f
@@ -133,16 +152,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         row.addView(mic, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val note = TextView(this).apply {
-            text = "Privacy: CAT listens only after you tap START CAT LISTENING. A persistent notification and Android microphone indicator remain visible. Say “Hey CAT” before a command. Android may use its speech-recognition provider; offline recognition depends on the provider installed on your phone. CAT cannot unlock the phone."
+            text = "Privacy: CAT listens only after you tap START CAT LISTENING. A persistent notification and Android microphone indicator remain visible. Say “Hey CAT” before a command. Android may use its speech-recognition provider; offline recognition depends on the provider installed on your phone. CAT cannot unlock the phone. Gesture clicks are optional, default OFF, and only target the currently focused clickable control."
             textSize = 12f
             setTextColor(0xFFB8D8C8.toInt())
             setPadding(0, 12, 0, 0)
         }
         layout.addView(title); layout.addView(subtitle); layout.addView(status)
-        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(assistantTitle)
+        layout.addView(start); layout.addView(stop); layout.addView(catStart); layout.addView(catStop); layout.addView(screenControl); layout.addView(gestureClickButton); layout.addView(assistantTitle)
         layout.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         layout.addView(input); layout.addView(row); layout.addView(note)
         setContentView(layout)
+    }
+
+    private fun refreshGestureClickButton() {
+        if (::gestureClickButton.isInitialized) {
+            gestureClickButton.text = if (AirCameraService.gestureClickEnabled) "GESTURE CLICKS: ON (TAP TO TURN OFF)" else "GESTURE CLICKS: OFF (TAP TO ENABLE)"
+        }
     }
 
     override fun onInit(statusCode: Int) {
@@ -174,9 +199,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 requestRequiredPermissions()
             }
             command.contains("stop air") || command == "stop" -> {
+                AirCameraService.gestureClickEnabled = false
+                refreshGestureClickButton()
                 stopService(Intent(this, AirCameraService::class.java))
                 status.text = "AIR status: stopped"
-                respond("Air control stopped.")
+                respond("Air control stopped. Gesture clicks are off.")
             }
             command.contains("what can you do") || command.contains("help") ->
                 respond("I can start or stop AIR control, tell you the time, and answer basic built-in commands. Voice input uses the phone's speech recognition service. Screen control is optional and requires enabling CAT CPN AIR in Android Accessibility settings.")
@@ -237,6 +264,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized && AirCameraService.isRunning) status.text = "AIR status: tracking active"
+        refreshGestureClickButton()
     }
 
     private fun requestRequiredPermissions() {
@@ -256,7 +284,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else startAirService()
     }
 
-    @Deprecated("Android activity result callback")
+    @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_OVERLAY) {
