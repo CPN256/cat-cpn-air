@@ -1,0 +1,11 @@
+<Application x:Class="CAT.Windows.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="CatBackground" Color="#07110D"/>
+        <SolidColorBrush x:Key="CatPanel" Color="#0D1C15"/>
+        <SolidColorBrush x:Key="CatGreen" Color="#36D68A"/>
+        <SolidColorBrush x:Key="CatMuted" Color="#9CB5A7"/>
+    </Application.Resources>
+</Application>
