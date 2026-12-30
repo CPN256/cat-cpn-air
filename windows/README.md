@@ -1,0 +1,35 @@
+# CAT Windows — Foundation 0.1
+
+This is the first independent Windows desktop companion for CAT. It is separate from the Android CAT CPN AIR web prototype.
+
+## Requirements
+- Windows 10 or Windows 11
+- .NET 8 SDK with the Windows Desktop workload
+
+## Build and run
+Open PowerShell in this folder and run:
+
+```powershell
+dotnet build .\CAT.Windows\CAT.Windows.csproj
+dotnet run --project .\CAT.Windows\CAT.Windows.csproj
+```
+
+## Available in this foundation
+- Native WPF desktop window
+- Text conversation shell
+- Local “remember that …” command
+- Local “what do you remember about me?” command
+- Memory review and clear control
+
+## Local data
+Memories are stored in:
+`%LOCALAPPDATA%\CAT\memory.json`
+
+This first build does not connect to an online AI provider, web search, microphone, or Windows-wide automation yet. No API keys or personal data should be committed to the repository.
+
+## Planned stages
+1. Add configurable AI provider and safe conversation handling.
+2. Add push-to-talk speech input and spoken responses.
+3. Add web research with source citations.
+4. Add Windows UI Automation with confirmation before consequential actions.
+5. Add user-controlled startup/background options and settings.
