@@ -3,18 +3,38 @@
 This is the first independent Windows desktop companion for CAT. It is separate from the Android CAT CPN AIR web prototype.
 
 ## Requirements
-- Windows 11, or a supported Windows 10 Enterprise/LTSC edition
-- .NET 10 SDK
+- Windows 11
+- .NET 10 SDK to build CAT
 
-Microsoft lists .NET 10 as an active LTS release through November 14, 2028. Current .NET 10 support on Windows 10 is limited to Enterprise/LTSC editions; Windows 11 is supported. Confirm your exact Windows edition before installing the SDK.
-
-## Build and run
-Open PowerShell in the repository root and run:
+## Quick setup
+1. Download the ZIP for the `feature/cat-windows-foundation` branch from GitHub and extract it.
+2. Install the .NET 10 SDK for Windows.
+3. Open PowerShell in the extracted repository folder.
+4. Run:
 
 ```powershell
-dotnet build .\windows\CAT.Windows\CAT.Windows.csproj
+winget install Microsoft.DotNet.SDK.10
+```
+
+If WinGet is unavailable, use the official .NET Windows installer: https://dotnet.microsoft.com/download/dotnet/10.0
+
+## Build and run in development
+From the repository root:
+
+```powershell
+dotnet --version
+dotnet build .\windows\CAT.Windows\CAT.Windows.csproj --configuration Release
 dotnet run --project .\windows\CAT.Windows\CAT.Windows.csproj
 ```
+
+## Create a portable Windows folder
+From the repository root, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\windows\build-cat.ps1
+```
+
+The script publishes a self-contained Windows x64 application into `windows\publish\win-x64`. Open that folder and run `CAT.exe`. The published folder can be copied to another Windows 11 PC; the .NET runtime does not need to be installed separately.
 
 ## Available in this foundation
 - Native WPF desktop window
