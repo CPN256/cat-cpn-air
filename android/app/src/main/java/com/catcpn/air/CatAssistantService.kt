@@ -63,7 +63,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else startForeground(NOTIFICATION_ID, notification)
         startRecognition()
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun createChannel() {
@@ -105,12 +105,20 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: android.os.Bundle?) {}
-                    override fun onBeginningOfSpeech() {}
+                    override fun onReadyForSpeech(params: android.os.Bundle?) {
+                        Log.d(TAG, "Speech recognizer ready")
+                    }
+                    override fun onBeginningOfSpeech() {
+                        Log.d(TAG, "Speech input detected")
+                    }
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
                     override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) { scheduleRestart(1200L) }
+                    override fun onError(error: Int) {
+                        Log.w(TAG, "Speech recognition error: $error")
+                        scheduleRestart(if (error == SpeechRecognizer.ERROR_NETWORK ||
+                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) 2200L else 1100L)
+                    }
                     override fun onResults(results: android.os.Bundle?) {
                         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         if (!words.isNullOrBlank()) processRecognizedSpeech(words)
@@ -123,7 +131,12 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.UK.toLanguageTag())
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    // Let the installed provider use online recognition when no offline pack is available.
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.UK.toLanguageTag())
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
                 }
                 speech.startListening(request)
             }
@@ -453,13 +466,18 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
         engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) { isSpeaking = true }
             override fun onDone(utteranceId: String?) {
-                isSpeaking = false
-                mainHandler.post { if (isRunning) scheduleRestart(650L) }
+                // Reopen the microphone only after the complete TTS queue has drained.
+                mainHandler.postDelayed({
+                    isSpeaking = tts?.isSpeaking == true
+                    if (isRunning && !isSpeaking) scheduleRestart(650L)
+                }, 180L)
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                isSpeaking = false
-                mainHandler.post { if (isRunning) scheduleRestart(900L) }
+                mainHandler.post {
+                    isSpeaking = tts?.isSpeaking == true
+                    if (isRunning && !isSpeaking) scheduleRestart(900L)
+                }
             }
             override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
         })
