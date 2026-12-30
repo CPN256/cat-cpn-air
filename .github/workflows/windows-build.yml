@@ -1,0 +1,26 @@
+name: CAT Windows build
+
+on:
+  push:
+    branches:
+      - main
+      - feature/cat-windows-foundation
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-build.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build CAT Windows
+        run: dotnet build windows/CAT.Windows/CAT.Windows.csproj --configuration Release
