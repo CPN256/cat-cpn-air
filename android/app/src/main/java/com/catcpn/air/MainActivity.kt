@@ -33,6 +33,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private val pendingSpeech = ArrayDeque<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -253,8 +254,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(statusCode: Int) {
-        ttsReady = statusCode == TextToSpeech.SUCCESS
-        if (ttsReady) tts?.language = Locale.UK
+        if (statusCode != TextToSpeech.SUCCESS) {
+            ttsReady = false
+            appendMessage("CAT", "Text-to-speech could not start. Check that an English speech voice is installed in Android Settings.")
+            return
+        }
+        val engine = tts ?: return
+        var languageResult = engine.setLanguage(Locale.UK)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            languageResult = engine.setLanguage(Locale.US)
+        }
+        ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+            languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+        if (!ttsReady) {
+            appendMessage("CAT", "No supported English speech voice was found. Install an English voice in Android Text-to-speech settings.")
+            return
+        }
+        engine.setSpeechRate(0.96f)
+        while (pendingSpeech.isNotEmpty()) {
+            val next = pendingSpeech.removeFirst()
+            engine.speak(next, TextToSpeech.QUEUE_ADD, null, "cat_activity_voice")
+        }
     }
 
     private fun appendMessage(who: String, message: String) {
@@ -264,7 +285,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun respond(message: String) {
         appendMessage("CAT", message)
-        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "cat_reply")
+        if (ttsReady && tts != null) {
+            tts?.speak(message, TextToSpeech.QUEUE_ADD, null, "cat_reply")
+        } else {
+            if (pendingSpeech.size >= 8) pendingSpeech.removeFirst()
+            pendingSpeech.addLast(message)
+        }
     }
 
     private fun handleCommand(raw: String) {
