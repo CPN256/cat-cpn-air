@@ -463,9 +463,12 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
             }
             override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
         })
-        while (pendingSpeech.isNotEmpty()) {
-            val next = pendingSpeech.removeFirst()
-            speak(next)
+        if (pendingSpeech.isNotEmpty()) {
+            val first = pendingSpeech.removeFirst()
+            speak(first)
+            while (pendingSpeech.isNotEmpty()) {
+                tts?.speak(pendingSpeech.removeFirst(), TextToSpeech.QUEUE_ADD, null, "cat_voice_reply")
+            }
         }
     }
 
