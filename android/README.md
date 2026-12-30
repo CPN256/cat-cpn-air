@@ -41,3 +41,13 @@ Open `android/` in Android Studio and run the `app` configuration on a supported
 - A compatible front camera for hand tracking.
 - Camera, microphone, notification, and overlay permissions as applicable.
 - Android Accessibility service enabled only if the user wants cross-app controls.
+
+## CAT voice troubleshooting
+
+- Grant the microphone permission and tap **START CAT LISTENING** while CAT CPN AIR is open.
+- Wait until the persistent **CAT is listening** notification appears before locking the phone.
+- Make sure the phone's media volume is audible and an English text-to-speech voice is installed in Android's Text-to-speech settings.
+- CAT first tries English (UK), then English (US) if the UK voice is unavailable.
+- Voice replies are queued while the speech engine starts. CAT pauses speech recognition while speaking to reduce it hearing its own voice.
+- Speech recognition may use the phone's installed recognition provider; offline recognition is not guaranteed.
+- Use the notification's **STOP LISTENING** action to stop the microphone service.
