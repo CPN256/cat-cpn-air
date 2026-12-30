@@ -21,12 +21,12 @@
                             <TextBlock Text="C" Foreground="{StaticResource CatGreen}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="CAT" FontSize="22" FontWeight="Bold" LetterSpacing="2"/>
-                            <TextBlock Text="PERSONAL ASSISTANT" FontSize="9" Foreground="{StaticResource CatMuted}" LetterSpacing="1"/>
+                            <TextBlock Text="CAT" FontSize="22" FontWeight="Bold"/>
+                            <TextBlock Text="PERSONAL ASSISTANT" FontSize="9" Foreground="{StaticResource CatMuted}"/>
                         </StackPanel>
                     </StackPanel>
                     <TextBlock Text="WORKSPACE" FontSize="10" Foreground="{StaticResource CatMuted}" Margin="2,0,0,12"/>
-                    <Button Content="＋  New conversation" Style="{StaticResource {x:Static ToolBar.ButtonStyleKey}}" Click="NewConversation_Click" HorizontalContentAlignment="Left" Padding="10" Margin="0,0,0,8"/>
+                    <Button Content="＋  New conversation" Click="NewConversation_Click" HorizontalContentAlignment="Left" Padding="10" Margin="0,0,0,8"/>
                     <TextBlock Text="YOUR TOOLS" FontSize="10" Foreground="{StaticResource CatMuted}" Margin="2,22,0,10"/>
                     <Button Content="⌕  Research" Click="Research_Click" HorizontalContentAlignment="Left" Padding="10" Margin="0,0,0,5"/>
                     <Button Content="▤  Personal memory" Click="Memory_Click" HorizontalContentAlignment="Left" Padding="10" Margin="0,0,0,5"/>
@@ -49,18 +49,17 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <StackPanel Grid.Row="0" Margin="2,2,2,18">
-                <TextBlock Text="YOUR DIGITAL DAY, ORGANIZED." FontSize="10" Foreground="{StaticResource CatGreen}" FontWeight="Bold" LetterSpacing="1.6"/>
+                <TextBlock Text="YOUR DIGITAL DAY, ORGANIZED." FontSize="10" Foreground="{StaticResource CatGreen}" FontWeight="Bold"/>
                 <TextBlock Text="What can I help you with?" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,4"/>
                 <TextBlock Text="Ask a question, capture an idea, or tell CAT what you want to work on." Foreground="{StaticResource CatMuted}" FontSize="13"/>
             </StackPanel>
 
             <Border Grid.Row="1" Background="{StaticResource CatPanel}" BorderBrush="#244133" BorderThickness="1" CornerRadius="16" Padding="18">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
-                        <Ellipse Width="8" Height="8" Fill="{StaticResource CatGreen}" VerticalAlignment="Center"/>
-                        <TextBlock Text="  CAT CONVERSATION" FontSize="10" Foreground="{StaticResource CatMuted}" VerticalAlignment="Center" LetterSpacing="1"/>
-                        <TextBlock Text="LOCAL MODE" FontSize="9" Foreground="{StaticResource CatGreen}" Margin="auto,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                        <TextBlock Text="LOCAL MODE" FontSize="9" Foreground="{StaticResource CatGreen}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                        <TextBlock Text="●  CAT CONVERSATION" FontSize="10" Foreground="{StaticResource CatMuted}" VerticalAlignment="Center"/>
+                    </DockPanel>
                     <ScrollViewer x:Name="ConversationScroll" VerticalScrollBarVisibility="Auto">
                         <TextBlock x:Name="ConversationText" TextWrapping="Wrap" FontSize="14" LineHeight="23" Foreground="#E5F2E9"/>
                     </ScrollViewer>
@@ -80,7 +79,7 @@
                         <Button Grid.Column="2" Content="Send  ↗" Background="{StaticResource CatGreen}" Foreground="#04130B" FontWeight="Bold" Padding="18,10" Click="Send_Click"/>
                     </Grid>
                 </Border>
-                <TextBlock Text="Local foundation mode: saved memories stay on this Windows device. Online AI and web research will be connected in the next stage." FontSize="10" Foreground="{StaticResource CatMuted}" Margin="4,9,0,0"/>
+                <TextBlock Text="Local foundation mode: saved memories are protected for your Windows user account. Online AI and web research will be connected in the next stage." FontSize="10" Foreground="{StaticResource CatMuted}" Margin="4,9,0,0"/>
             </StackPanel>
         </Grid>
     </Grid>
