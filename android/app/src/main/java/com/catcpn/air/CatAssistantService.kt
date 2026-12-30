@@ -40,6 +40,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
     private var wakeLock: PowerManager.WakeLock? = null
     private var restarting = false
     private var flashlightOn = false
+    private val pendingSpeech = ArrayDeque<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -95,7 +96,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startRecognition() {
-        if (!isRunning || restarting) return
+        if (!isRunning || restarting || isSpeaking) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             speak("Speech recognition is not available on this phone.")
             return
@@ -113,7 +114,7 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
                     override fun onResults(results: android.os.Bundle?) {
                         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         if (!words.isNullOrBlank()) processRecognizedSpeech(words)
-                        scheduleRestart(2600L)
+                        if (!isSpeaking) scheduleRestart(2600L)
                     }
                     override fun onPartialResults(partialResults: android.os.Bundle?) {}
                     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -411,18 +412,61 @@ class CatAssistantService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    @Volatile private var isSpeaking = false
+
     private fun speak(message: String) {
-        if (ttsReady) {
-            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "cat_voice_reply")
-            // The recognition cycle is restarted after a short speech-output pause.
-        } else {
-            Log.i(TAG, message)
+        if (message.isBlank()) return
+        if (!ttsReady || tts == null) {
+            if (pendingSpeech.size >= 8) pendingSpeech.removeFirst()
+            pendingSpeech.addLast(message)
+            Log.i(TAG, "Queued speech until TTS is ready: $message")
+            return
+        }
+        isSpeaking = true
+        val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "cat_voice_reply")
+        if (result == TextToSpeech.ERROR) {
+            isSpeaking = false
+            Log.e(TAG, "Text-to-speech rejected an utterance")
+            scheduleRestart(900L)
         }
     }
 
     override fun onInit(status: Int) {
-        ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) tts?.language = Locale.UK
+        if (status != TextToSpeech.SUCCESS) {
+            ttsReady = false
+            Log.e(TAG, "Text-to-speech engine failed to initialise: $status")
+            return
+        }
+        val engine = tts ?: return
+        var languageResult = engine.setLanguage(Locale.UK)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            languageResult = engine.setLanguage(Locale.US)
+        }
+        ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+            languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+        if (!ttsReady) {
+            Log.e(TAG, "No supported English TTS voice is installed")
+            return
+        }
+        engine.setSpeechRate(0.96f)
+        engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) { isSpeaking = true }
+            override fun onDone(utteranceId: String?) {
+                isSpeaking = false
+                mainHandler.post { if (isRunning) scheduleRestart(650L) }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                isSpeaking = false
+                mainHandler.post { if (isRunning) scheduleRestart(900L) }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
+        })
+        while (pendingSpeech.isNotEmpty()) {
+            val next = pendingSpeech.removeFirst()
+            speak(next)
+        }
     }
 
     override fun onDestroy() {
