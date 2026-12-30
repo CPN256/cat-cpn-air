@@ -21,10 +21,13 @@ dotnet run --project .\CAT.Windows\CAT.Windows.csproj
 - Local “what do you remember about me?” command
 - Memory review and clear control
 
-## Local data
+## Local privacy
 Memories are stored in:
-`%LOCALAPPDATA%\CAT\memory.json`
+`%LOCALAPPDATA%\CAT\memory.bin`
 
+The file is protected using Windows DPAPI for the current Windows user account. The app does not upload these notes. If the Windows user profile is reset or moved to another account, the encrypted file may no longer be readable.
+
+## Not connected yet
 This first build does not connect to an online AI provider, web search, microphone, or Windows-wide automation yet. No API keys or personal data should be committed to the repository.
 
 ## Planned stages
