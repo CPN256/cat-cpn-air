@@ -3,15 +3,17 @@
 This is the first independent Windows desktop companion for CAT. It is separate from the Android CAT CPN AIR web prototype.
 
 ## Requirements
-- Windows 10 or Windows 11
-- .NET 8 SDK with the Windows Desktop workload
+- Windows 11, or a supported Windows 10 Enterprise/LTSC edition
+- .NET 10 SDK
+
+Microsoft lists .NET 10 as an active LTS release through November 14, 2028. Current .NET 10 support on Windows 10 is limited to Enterprise/LTSC editions; Windows 11 is supported. Confirm your exact Windows edition before installing the SDK.
 
 ## Build and run
-Open PowerShell in this folder and run:
+Open PowerShell in the repository root and run:
 
 ```powershell
-dotnet build .\CAT.Windows\CAT.Windows.csproj
-dotnet run --project .\CAT.Windows\CAT.Windows.csproj
+dotnet build .\windows\CAT.Windows\CAT.Windows.csproj
+dotnet run --project .\windows\CAT.Windows\CAT.Windows.csproj
 ```
 
 ## Available in this foundation
